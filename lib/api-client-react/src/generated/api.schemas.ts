@@ -146,6 +146,51 @@ export type LearningModuleDetail = LearningModule & {
   quizQuestions?: QuizQuestion[];
 };
 
+export interface CustomModuleChapter {
+  id: string;
+  title: string;
+  duration: string;
+  notes?: string;
+}
+
+export type CustomModuleDifficulty =
+  (typeof CustomModuleDifficulty)[keyof typeof CustomModuleDifficulty];
+
+export const CustomModuleDifficulty = {
+  beginner: "beginner",
+  intermediate: "intermediate",
+  advanced: "advanced",
+} as const;
+
+export interface CustomModule {
+  id: string;
+  title: string;
+  topic: string;
+  description: string;
+  difficulty: CustomModuleDifficulty;
+  chapters: CustomModuleChapter[];
+  createdAt: string;
+  createdBy: string;
+  isCustom: boolean;
+}
+
+export type CreateCustomModuleRequestDifficulty =
+  (typeof CreateCustomModuleRequestDifficulty)[keyof typeof CreateCustomModuleRequestDifficulty];
+
+export const CreateCustomModuleRequestDifficulty = {
+  beginner: "beginner",
+  intermediate: "intermediate",
+  advanced: "advanced",
+} as const;
+
+export interface CreateCustomModuleRequest {
+  title: string;
+  topic: string;
+  description: string;
+  difficulty: CreateCustomModuleRequestDifficulty;
+  chapters: CustomModuleChapter[];
+}
+
 export interface ActivityItem {
   id: string;
   description: string;
@@ -221,4 +266,8 @@ export type ListProductsParams = {
 
 export type ListLearningModulesParams = {
   toolSlug?: string;
+};
+
+export type DeleteCustomModule200 = {
+  success: boolean;
 };

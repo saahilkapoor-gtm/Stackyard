@@ -38,18 +38,103 @@ const MODULE_DETAILS: Record<string, object> = {
       { id: "c5", title: "API access and webhooks", duration: "4 min", timestamp: 1440, completed: false },
       { id: "c6", title: "Advanced GitHub integration", duration: "4 min", timestamp: 1680, completed: false },
     ],
-    transcript: "Welcome back. In this advanced module, we dive into the automation layer that makes Linear genuinely powerful at scale. Ardent's engineering team has built a set of automation rules that handle 60% of routine issue management without any manual intervention...",
+    transcript: "Welcome back. In this advanced module, we dive into the automation layer that makes Linear genuinely powerful at scale...",
     quizQuestions: [
       { id: "q1", question: "Which trigger starts the deployment automation in Linear?", options: ["Issue created", "PR merged", "Status changed to Done", "Branch created"], correctIndex: 1 },
     ],
   },
 };
 
+// In-memory store for user-created custom modules
+interface CustomModuleChapter {
+  id: string;
+  title: string;
+  duration: string;
+  notes?: string;
+}
+
+interface CustomModule {
+  id: string;
+  title: string;
+  topic: string;
+  description: string;
+  difficulty: "beginner" | "intermediate" | "advanced";
+  chapters: CustomModuleChapter[];
+  createdAt: string;
+  createdBy: string;
+  isCustom: true;
+}
+
+// Seed with one example custom module
+const CUSTOM_MODULES: CustomModule[] = [
+  {
+    id: "custom-1",
+    title: "Robotics QA Checklist in Notion",
+    topic: "Notion",
+    description: "Our team's custom guide to structuring QA workflows for hardware validation inside Notion — checklists, templates, and review flows.",
+    difficulty: "beginner",
+    chapters: [
+      { id: "cc1", title: "Setting up the QA database", duration: "5 min", notes: "Use the Ardent QA template from the team library." },
+      { id: "cc2", title: "Hardware validation checklist", duration: "8 min", notes: "All physical checks before releasing firmware." },
+      { id: "cc3", title: "Review and sign-off flow", duration: "4 min", notes: "Assign reviewers using @mentions in Notion." },
+    ],
+    createdAt: "2026-04-15T10:00:00Z",
+    createdBy: "Priya Singh",
+    isCustom: true,
+  },
+];
+
+let customModuleIdCounter = 2;
+
 router.get("/learning/modules", (req: Request, res: Response) => {
   const toolSlug = typeof req.query["toolSlug"] === "string" ? req.query["toolSlug"] : undefined;
   let results = [...MODULES];
   if (toolSlug) results = results.filter((m) => m.toolSlug === toolSlug);
   res.json(results);
+});
+
+router.get("/learning/modules/custom", (_req: Request, res: Response) => {
+  res.json(CUSTOM_MODULES);
+});
+
+router.post("/learning/modules/custom", (req: Request, res: Response) => {
+  const { title, topic, description, difficulty, chapters } = req.body as {
+    title: string;
+    topic: string;
+    description: string;
+    difficulty: "beginner" | "intermediate" | "advanced";
+    chapters: CustomModuleChapter[];
+  };
+
+  if (!title || !topic || !description || !difficulty || !chapters) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const newModule: CustomModule = {
+    id: `custom-${customModuleIdCounter++}`,
+    title,
+    topic,
+    description,
+    difficulty,
+    chapters: chapters.map((c, i) => ({
+      ...c,
+      id: c.id || `cc${Date.now()}-${i}`,
+    })),
+    createdAt: new Date().toISOString(),
+    createdBy: "You",
+    isCustom: true,
+  };
+
+  CUSTOM_MODULES.push(newModule);
+  return res.status(201).json(newModule);
+});
+
+router.delete("/learning/modules/custom/:id", (req: Request, res: Response) => {
+  const id = req.params["id"] as string;
+  const idx = CUSTOM_MODULES.findIndex((m) => m.id === id);
+  if (idx === -1) return res.status(404).json({ error: "Not found" });
+  CUSTOM_MODULES.splice(idx, 1);
+  return res.json({ success: true });
 });
 
 router.get("/learning/modules/:toolSlug/:moduleSlug", (req: Request, res: Response) => {

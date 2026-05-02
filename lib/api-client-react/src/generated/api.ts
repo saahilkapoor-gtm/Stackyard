@@ -21,6 +21,9 @@ import type {
   BrainNodeDetail,
   Category,
   CompanySettings,
+  CreateCustomModuleRequest,
+  CustomModule,
+  DeleteCustomModule200,
   HealthStatus,
   LearningModule,
   LearningModuleDetail,
@@ -891,6 +894,252 @@ export function useGetLearningModule<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List user-created custom modules
+ */
+export const getListCustomModulesUrl = () => {
+  return `/api/learning/modules/custom`;
+};
+
+export const listCustomModules = async (
+  options?: RequestInit,
+): Promise<CustomModule[]> => {
+  return customFetch<CustomModule[]>(getListCustomModulesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListCustomModulesQueryKey = () => {
+  return [`/api/learning/modules/custom`] as const;
+};
+
+export const getListCustomModulesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCustomModules>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCustomModules>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListCustomModulesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCustomModules>>
+  > = ({ signal }) => listCustomModules({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCustomModules>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListCustomModulesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCustomModules>>
+>;
+export type ListCustomModulesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List user-created custom modules
+ */
+
+export function useListCustomModules<
+  TData = Awaited<ReturnType<typeof listCustomModules>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCustomModules>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCustomModulesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a new custom learning module
+ */
+export const getCreateCustomModuleUrl = () => {
+  return `/api/learning/modules/custom`;
+};
+
+export const createCustomModule = async (
+  createCustomModuleRequest: CreateCustomModuleRequest,
+  options?: RequestInit,
+): Promise<CustomModule> => {
+  return customFetch<CustomModule>(getCreateCustomModuleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createCustomModuleRequest),
+  });
+};
+
+export const getCreateCustomModuleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCustomModule>>,
+    TError,
+    { data: BodyType<CreateCustomModuleRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createCustomModule>>,
+  TError,
+  { data: BodyType<CreateCustomModuleRequest> },
+  TContext
+> => {
+  const mutationKey = ["createCustomModule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createCustomModule>>,
+    { data: BodyType<CreateCustomModuleRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createCustomModule(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateCustomModuleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createCustomModule>>
+>;
+export type CreateCustomModuleMutationBody =
+  BodyType<CreateCustomModuleRequest>;
+export type CreateCustomModuleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a new custom learning module
+ */
+export const useCreateCustomModule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createCustomModule>>,
+    TError,
+    { data: BodyType<CreateCustomModuleRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createCustomModule>>,
+  TError,
+  { data: BodyType<CreateCustomModuleRequest> },
+  TContext
+> => {
+  return useMutation(getCreateCustomModuleMutationOptions(options));
+};
+
+/**
+ * @summary Delete a custom learning module
+ */
+export const getDeleteCustomModuleUrl = (id: string) => {
+  return `/api/learning/modules/custom/${id}`;
+};
+
+export const deleteCustomModule = async (
+  id: string,
+  options?: RequestInit,
+): Promise<DeleteCustomModule200> => {
+  return customFetch<DeleteCustomModule200>(getDeleteCustomModuleUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteCustomModuleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteCustomModule>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteCustomModule>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["deleteCustomModule"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteCustomModule>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteCustomModule(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteCustomModuleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteCustomModule>>
+>;
+
+export type DeleteCustomModuleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete a custom learning module
+ */
+export const useDeleteCustomModule = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteCustomModule>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteCustomModule>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getDeleteCustomModuleMutationOptions(options));
+};
 
 /**
  * @summary Get user learning progress summary

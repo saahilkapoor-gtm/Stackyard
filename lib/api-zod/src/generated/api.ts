@@ -294,6 +294,60 @@ export const GetLearningModuleResponse = zod
   );
 
 /**
+ * @summary List user-created custom modules
+ */
+export const ListCustomModulesResponseItem = zod.object({
+  id: zod.string(),
+  title: zod.string(),
+  topic: zod.string(),
+  description: zod.string(),
+  difficulty: zod.enum(["beginner", "intermediate", "advanced"]),
+  chapters: zod.array(
+    zod.object({
+      id: zod.string(),
+      title: zod.string(),
+      duration: zod.string(),
+      notes: zod.string().optional(),
+    }),
+  ),
+  createdAt: zod.string(),
+  createdBy: zod.string(),
+  isCustom: zod.boolean(),
+});
+export const ListCustomModulesResponse = zod.array(
+  ListCustomModulesResponseItem,
+);
+
+/**
+ * @summary Create a new custom learning module
+ */
+export const CreateCustomModuleBody = zod.object({
+  title: zod.string(),
+  topic: zod.string(),
+  description: zod.string(),
+  difficulty: zod.enum(["beginner", "intermediate", "advanced"]),
+  chapters: zod.array(
+    zod.object({
+      id: zod.string(),
+      title: zod.string(),
+      duration: zod.string(),
+      notes: zod.string().optional(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a custom learning module
+ */
+export const DeleteCustomModuleParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const DeleteCustomModuleResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
  * @summary Get user learning progress summary
  */
 export const GetLearningProgressResponse = zod.object({

@@ -209,6 +209,62 @@ paths:
         "404":
           description: Not found
 
+  /learning/modules/custom:
+    get:
+      operationId: listCustomModules
+      tags: [learning]
+      summary: List user-created custom modules
+      responses:
+        "200":
+          description: Custom modules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomModule"
+    post:
+      operationId: createCustomModule
+      tags: [learning]
+      summary: Create a new custom learning module
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomModuleRequest"
+      responses:
+        "201":
+          description: Created module
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomModule"
+
+  /learning/modules/custom/{id}:
+    delete:
+      operationId: deleteCustomModule
+      tags: [learning]
+      summary: Delete a custom learning module
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required:
+                  - success
+
   /learning/progress:
     get:
       operationId: getLearningProgress
@@ -591,6 +647,80 @@ components:
         - question
         - options
         - correctIndex
+
+    CustomModuleChapter:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration:
+          type: string
+        notes:
+          type: string
+      required:
+        - id
+        - title
+        - duration
+
+    CustomModule:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        topic:
+          type: string
+        description:
+          type: string
+        difficulty:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomModuleChapter"
+        createdAt:
+          type: string
+        createdBy:
+          type: string
+        isCustom:
+          type: boolean
+      required:
+        - id
+        - title
+        - topic
+        - description
+        - difficulty
+        - chapters
+        - createdAt
+        - createdBy
+        - isCustom
+
+    CreateCustomModuleRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        topic:
+          type: string
+        description:
+          type: string
+        difficulty:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomModuleChapter"
+      required:
+        - title
+        - topic
+        - description
+        - difficulty
+        - chapters
 
     LearningProgress:
       type: object

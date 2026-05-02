@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, Send, X, ExternalLink } from "lucide-react";
-import { ProductInsight, Product } from "@workspace/api-client-react/src/generated/api.schemas";
+import type { ProductInsight, Product } from "@workspace/api-client-react";
 import { Link } from "wouter";
 
 interface ScoutPanelProps {
