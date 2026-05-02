@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useGetBrainGraph, useGetBrainSuggestions } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import {
@@ -10,11 +10,15 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force";
-import { Sparkles, X, Users, Wrench, GitBranch, FileText, Folder, ZoomIn, ZoomOut, Maximize2, Info, ChevronRight, Download } from "lucide-react";
+import {
+  Sparkles, X, Users, Wrench, GitBranch, FileText, Folder,
+  Maximize2, Network, Building2, ChevronDown, ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
+
+// ─── Graph types ─────────────────────────────────────────────────────────────
 
 interface GraphNode extends SimulationNodeDatum {
   id: string;
@@ -40,13 +44,58 @@ interface SelectedNode {
   connections: string[];
 }
 
-const NODE_CONFIG: Record<string, { color: string; bg: string; radius: number; borderColor: string }> = {
-  tool:     { color: "#7C5CFF", bg: "#7C5CFF22", radius: 20, borderColor: "#7C5CFF" },
-  team:     { color: "#3B82F6", bg: "#3B82F622", radius: 16, borderColor: "#3B82F6" },
-  person:   { color: "#10B981", bg: "#10B98122", radius: 13, borderColor: "#10B981" },
-  workflow: { color: "#F59E0B", bg: "#F59E0B22", radius: 14, borderColor: "#F59E0B" },
-  document: { color: "#EC4899", bg: "#EC489922", radius: 13, borderColor: "#EC4899" },
-  project:  { color: "#06B6D4", bg: "#06B6D422", radius: 14, borderColor: "#06B6D4" },
+// ─── Org chart types ──────────────────────────────────────────────────────────
+
+interface OrgPerson {
+  id: string;
+  name: string;
+  role: string;
+  dept: string | null;
+  headcount?: number;
+  reports?: OrgPerson[];
+}
+
+const ORG_TREE: OrgPerson = {
+  id: "p-sarah",
+  name: "Sarah Chen",
+  role: "CEO & Co-Founder",
+  dept: null,
+  headcount: 200,
+  reports: [
+    {
+      id: "p-tyler", name: "Tyler Banks", role: "COO", dept: "ops", headcount: 14,
+      reports: [
+        { id: "p-leon",   name: "Leon Marsh",  role: "CFO",                 dept: "finance",  headcount: 9,  reports: [] },
+        { id: "p-dana",   name: "Dana Cho",    role: "Head of People Ops",  dept: "hr",       headcount: 8,  reports: [] },
+        { id: "p-rachel", name: "Rachel Wu",   role: "Head of CS",          dept: "cs",       headcount: 15, reports: [] },
+      ],
+    },
+    {
+      id: "p-priya", name: "Priya Singh", role: "VP Engineering", dept: "engineering", headcount: 75,
+      reports: [
+        { id: "p-james", name: "James Koh", role: "Head of Platform", dept: "engineering", headcount: 33, reports: [] },
+      ],
+    },
+    { id: "p-alex",  name: "Alex Rivera",  role: "VP Product",      dept: "product",  headcount: 12, reports: [] },
+    {
+      id: "p-nina", name: "Nina Okafor", role: "VP Sales", dept: "sales", headcount: 43,
+      reports: [
+        { id: "p-sam", name: "Sam Yuen", role: "Head of Marketing", dept: "marketing", headcount: 18, reports: [] },
+      ],
+    },
+    { id: "p-mara",  name: "Mara Voss",    role: "Head of Design",  dept: "design",   headcount: 18, reports: [] },
+  ],
+};
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const NODE_CONFIG: Record<string, { color: string; bg: string; radius: number }> = {
+  tool:     { color: "#7C5CFF", bg: "#7C5CFF22", radius: 20 },
+  team:     { color: "#3B82F6", bg: "#3B82F622", radius: 16 },
+  person:   { color: "#10B981", bg: "#10B98122", radius: 13 },
+  workflow: { color: "#F59E0B", bg: "#F59E0B22", radius: 14 },
+  document: { color: "#EC4899", bg: "#EC489922", radius: 13 },
+  project:  { color: "#06B6D4", bg: "#06B6D422", radius: 14 },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -54,31 +103,21 @@ const TYPE_LABELS: Record<string, string> = {
   workflow: "Workflow", document: "Document", project: "Project",
 };
 
-const TYPE_ICONS: Record<string, React.ReactNode> = {
-  tool:     <Wrench className="w-3.5 h-3.5" />,
-  team:     <Users className="w-3.5 h-3.5" />,
-  person:   <Users className="w-3.5 h-3.5" />,
-  workflow: <GitBranch className="w-3.5 h-3.5" />,
-  document: <FileText className="w-3.5 h-3.5" />,
-  project:  <Folder className="w-3.5 h-3.5" />,
-};
-
-// Department configuration
 const DEPT_CONFIG: Record<string, { label: string; color: string }> = {
-  engineering: { label: "Eng",         color: "#7C5CFF" },
-  design:      { label: "Design",      color: "#EC4899" },
-  product:     { label: "Product",     color: "#06B6D4" },
-  sales:       { label: "Sales",       color: "#F59E0B" },
-  marketing:   { label: "Marketing",   color: "#10B981" },
-  cs:          { label: "CS",          color: "#3B82F6" },
-  ops:         { label: "Ops",         color: "#8B5CF6" },
-  finance:     { label: "Finance",     color: "#14B8A6" },
-  hr:          { label: "People",      color: "#F43F5E" },
-  security:    { label: "Security",    color: "#EF4444" },
+  engineering: { label: "Eng",      color: "#7C5CFF" },
+  design:      { label: "Design",   color: "#EC4899" },
+  product:     { label: "Product",  color: "#06B6D4" },
+  sales:       { label: "Sales",    color: "#F59E0B" },
+  marketing:   { label: "Marketing",color: "#10B981" },
+  cs:          { label: "CS",       color: "#3B82F6" },
+  ops:         { label: "Ops",      color: "#8B5CF6" },
+  finance:     { label: "Finance",  color: "#14B8A6" },
+  hr:          { label: "People",   color: "#F43F5E" },
+  security:    { label: "Security", color: "#EF4444" },
 };
 
 const DEPT_FULL: Record<string, string> = {
-  engineering: "Software & Robotics Eng",
+  engineering: "Engineering",
   design:      "Design",
   product:     "Product",
   sales:       "Sales",
@@ -96,15 +135,311 @@ function getInitials(label: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
+// ─── Org chart layout ─────────────────────────────────────────────────────────
+
+const CARD_W = 180;
+const CARD_H = 86;
+const X_GAP = 14;
+const LEVEL_H = 136;
+const PAD = 40;
+
+function subtreeWidth(node: OrgPerson): number {
+  if (!node.reports || node.reports.length === 0) return CARD_W;
+  const total = node.reports.reduce((s, c) => s + subtreeWidth(c), 0) + (node.reports.length - 1) * X_GAP;
+  return Math.max(CARD_W, total);
+}
+
+type Pos = { x: number; y: number };
+
+function layoutNodes(node: OrgPerson, x: number, y: number, result: Map<string, Pos>): void {
+  const w = subtreeWidth(node);
+  result.set(node.id, { x: x + (w - CARD_W) / 2, y });
+  if (node.reports && node.reports.length > 0) {
+    let cx = x;
+    for (const child of node.reports) {
+      const cw = subtreeWidth(child);
+      layoutNodes(child, cx, y + LEVEL_H, result);
+      cx += cw + X_GAP;
+    }
+  }
+}
+
+function findPerson(root: OrgPerson, id: string): OrgPerson | null {
+  if (root.id === id) return root;
+  for (const child of root.reports ?? []) {
+    const f = findPerson(child, id);
+    if (f) return f;
+  }
+  return null;
+}
+
+function collectEdges(node: OrgPerson, result: Array<[string, string]>): void {
+  for (const child of node.reports ?? []) {
+    result.push([node.id, child.id]);
+    collectEdges(child, result);
+  }
+}
+
+// ─── Org chart card ───────────────────────────────────────────────────────────
+
+function OrgCard({
+  person,
+  selected,
+  onClick,
+}: {
+  person: OrgPerson;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const color = DEPT_CONFIG[person.dept ?? ""]?.color ?? "#7C5CFF";
+  const initials = person.name.split(" ").map((w) => w[0]).join("").toUpperCase();
+  const deptLabel = person.dept ? (DEPT_FULL[person.dept] ?? person.dept) : "Company";
+
+  return (
+    <button
+      onClick={onClick}
+      style={{ width: CARD_W, height: CARD_H }}
+      className={[
+        "relative rounded-xl border text-left p-3 transition-all select-none overflow-hidden",
+        selected
+          ? "border-primary/60 bg-primary/10 shadow-[0_0_0_1px_rgba(124,92,255,0.25)]"
+          : "border-border/50 bg-card/80 hover:border-border hover:bg-card",
+      ].join(" ")}
+    >
+      <div
+        className="absolute inset-y-0 left-0 w-0.5 rounded-l-xl"
+        style={{ background: color }}
+      />
+      <div className="flex items-center gap-2 mb-1.5 pl-1.5">
+        <div
+          className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+          style={{ background: color }}
+        >
+          {initials}
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold text-foreground leading-tight truncate">{person.name}</p>
+          <p className="text-[10px] text-muted-foreground leading-tight truncate">{person.role}</p>
+        </div>
+      </div>
+      <div className="pl-1.5 flex items-center gap-1.5">
+        <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} />
+        <p className="text-[9px] text-muted-foreground truncate">
+          {deptLabel}{person.headcount ? ` · ${person.headcount} people` : ""}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+// ─── Org chart view ───────────────────────────────────────────────────────────
+
+function OrgChartView() {
+  const [selected, setSelected] = useState<OrgPerson | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  const positions = useMemo(() => {
+    const map = new Map<string, Pos>();
+    layoutNodes(ORG_TREE, 0, 0, map);
+    return map;
+  }, []);
+
+  const edgePairs = useMemo(() => {
+    const pairs: Array<[string, string]> = [];
+    collectEdges(ORG_TREE, pairs);
+    return pairs;
+  }, []);
+
+  const totalW = subtreeWidth(ORG_TREE);
+  const totalH = CARD_H + LEVEL_H * 2 + CARD_H;
+
+  const toggleCollapse = (id: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allPersonIds = useMemo(() => {
+    const ids: string[] = [];
+    function collect(n: OrgPerson) { ids.push(n.id); n.reports?.forEach(collect); }
+    collect(ORG_TREE);
+    return ids;
+  }, []);
+
+  const visibleIds = useMemo(() => {
+    const visible = new Set<string>();
+    function visit(node: OrgPerson, parentVisible: boolean) {
+      if (!parentVisible) return;
+      visible.add(node.id);
+      if (!collapsed.has(node.id)) {
+        node.reports?.forEach((c) => visit(c, true));
+      }
+    }
+    visit(ORG_TREE, true);
+    return visible;
+  }, [collapsed]);
+
+  const svgW = totalW + PAD * 2;
+  const svgH = totalH + PAD * 2;
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <div className="flex-1 overflow-auto bg-[#070b14] relative">
+        <div className="min-w-max p-8">
+          <div className="relative" style={{ width: svgW, height: svgH }}>
+            <svg
+              className="absolute inset-0 pointer-events-none"
+              width={svgW}
+              height={svgH}
+            >
+              {edgePairs.map(([pid, cid]) => {
+                if (!visibleIds.has(pid) || !visibleIds.has(cid)) return null;
+                const p = positions.get(pid);
+                const c = positions.get(cid);
+                if (!p || !c) return null;
+                const px = p.x + CARD_W / 2 + PAD;
+                const py = p.y + CARD_H + PAD;
+                const cx = c.x + CARD_W / 2 + PAD;
+                const cy = c.y + PAD;
+                const midY = (py + cy) / 2;
+                return (
+                  <path
+                    key={`${pid}-${cid}`}
+                    d={`M ${px} ${py} C ${px} ${midY}, ${cx} ${midY}, ${cx} ${cy}`}
+                    fill="none"
+                    stroke="rgba(100,110,135,0.35)"
+                    strokeWidth={1.5}
+                    strokeDasharray={collapsed.has(pid) ? "4 3" : undefined}
+                  />
+                );
+              })}
+            </svg>
+
+            {allPersonIds.map((id) => {
+              if (!visibleIds.has(id)) return null;
+              const pos = positions.get(id);
+              const person = findPerson(ORG_TREE, id);
+              if (!pos || !person) return null;
+              const hasChildren = (person.reports?.length ?? 0) > 0;
+
+              return (
+                <div
+                  key={id}
+                  className="absolute"
+                  style={{ left: pos.x + PAD, top: pos.y + PAD }}
+                >
+                  <OrgCard
+                    person={person}
+                    selected={selected?.id === id}
+                    onClick={() => setSelected(selected?.id === id ? null : person)}
+                  />
+                  {hasChildren && (
+                    <button
+                      onClick={() => toggleCollapse(id)}
+                      className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-card border border-border/60 hover:border-border flex items-center justify-center transition-colors z-10"
+                      title={collapsed.has(id) ? "Expand" : "Collapse"}
+                    >
+                      {collapsed.has(id)
+                        ? <ChevronRight className="w-2.5 h-2.5 text-muted-foreground" />
+                        : <ChevronDown className="w-2.5 h-2.5 text-muted-foreground" />
+                      }
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {selected && (
+          <motion.aside
+            initial={{ x: 320, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 320, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 380, damping: 36 }}
+            className="w-72 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
+          >
+            <div className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm text-foreground">{selected.name}</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">{selected.role}</p>
+                </div>
+                <button onClick={() => setSelected(null)} className="p-1 hover:bg-muted rounded-md transition-colors">
+                  <X className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {selected.dept && (
+                  <div className="rounded-lg border border-border/50 p-3">
+                    <p className="text-[10px] text-muted-foreground mb-0.5">Department</p>
+                    <p className="text-xs font-medium text-foreground">
+                      {DEPT_FULL[selected.dept] ?? selected.dept}
+                    </p>
+                  </div>
+                )}
+                {selected.headcount && (
+                  <div className="rounded-lg border border-border/50 p-3">
+                    <p className="text-[10px] text-muted-foreground mb-0.5">Team size</p>
+                    <p className="text-xs font-medium text-foreground">{selected.headcount} people</p>
+                  </div>
+                )}
+              </div>
+
+              {selected.reports && selected.reports.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+                    Direct Reports ({selected.reports.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {selected.reports.map((r) => {
+                      const color = DEPT_CONFIG[r.dept ?? ""]?.color ?? "#7C5CFF";
+                      return (
+                        <button
+                          key={r.id}
+                          onClick={() => setSelected(r)}
+                          className="w-full flex items-center gap-2.5 p-2.5 rounded-lg border border-border/40 hover:border-border/70 bg-card/50 hover:bg-card transition-all text-left"
+                        >
+                          <div
+                            className="w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+                            style={{ background: color }}
+                          >
+                            {r.name.split(" ").map((w) => w[0]).join("")}
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-medium text-foreground">{r.name}</p>
+                            <p className="text-[9px] text-muted-foreground">{r.role}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Graph view ───────────────────────────────────────────────────────────────
+
 export default function Brain() {
   const { data: graphData, isLoading } = useGetBrainGraph();
   const { data: suggestions } = useGetBrainSuggestions();
 
+  const [view, setView] = useState<"graph" | "org">("graph");
   const [search, setSearch] = useState("");
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [deptFilter, setDeptFilter] = useState<string | null>(null);
   const [requestedTools, setRequestedTools] = useState<Set<string>>(new Set());
 
@@ -115,39 +450,34 @@ export default function Brain() {
   const simRef = useRef<ReturnType<typeof forceSimulation<GraphNode>> | null>(null);
   const animFrameRef = useRef<number>(0);
   const particleRef = useRef(0);
-  const dragRef = useRef({ active: false, startX: 0, startY: 0, moved: false, offsetX: 0, offsetY: 0 });
 
-  const zoomRef = useRef(zoom);
-  const offsetRef = useRef(offset);
+  // State refs — avoids setState during tight loops (eliminates React re-render jitter)
+  const zoomRef = useRef(1);
+  const offsetRef = useRef({ x: 0, y: 0 });
   const hoveredRef = useRef<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const deptFilterRef = useRef<string | null>(null);
+  const simSettledRef = useRef(false);
+  const interactingRef = useRef(false);
 
-  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
-  useEffect(() => { offsetRef.current = offset; }, [offset]);
-  useEffect(() => { hoveredRef.current = hoveredNodeId; }, [hoveredNodeId]);
+  const dragRef = useRef({ active: false, startX: 0, startY: 0, moved: false, offsetX: 0, offsetY: 0 });
+
   useEffect(() => { deptFilterRef.current = deptFilter; }, [deptFilter]);
 
-  const getNodeAt = useCallback((clientX: number, clientY: number): GraphNode | null => {
+  // ─── Canvas resize ──────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    const el = containerRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const mx = (clientX - rect.left - canvas.width / 2 - offsetRef.current.x) / zoomRef.current;
-    const my = (clientY - rect.top - canvas.height / 2 - offsetRef.current.y) / zoomRef.current;
-    let best: GraphNode | null = null;
-    let bestDist = Infinity;
-    for (const n of nodesRef.current) {
-      if (n.x == null || n.y == null) continue;
-      const dx = n.x - mx, dy = n.y - my;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const cfg = NODE_CONFIG[n.type] || NODE_CONFIG.tool;
-      if (dist < cfg.radius + 8 && dist < bestDist) {
-        best = n;
-        bestDist = dist;
-      }
-    }
-    return best;
+    if (!el || !canvas) return;
+    const resize = () => { canvas.width = el.clientWidth; canvas.height = el.clientHeight; };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
+
+  // ─── Draw ───────────────────────────────────────────────────────────────────
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -157,29 +487,35 @@ export default function Brain() {
 
     const w = canvas.width;
     const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    ctx.fillStyle = "#070b14";
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = "rgba(255,255,255,0.03)";
-    ctx.lineWidth = 1;
-    const gridSize = 60;
-    for (let x = 0; x < w; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    for (let y = 0; y < h; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-
-    ctx.save();
-    ctx.translate(w / 2 + offsetRef.current.x, h / 2 + offsetRef.current.y);
-    ctx.scale(zoomRef.current, zoomRef.current);
-
-    const nodes = nodesRef.current;
-    const edges = edgesRef.current;
+    const zoom = zoomRef.current;
+    const off = offsetRef.current;
     const hovered = hoveredRef.current;
     const selectedId = selectedIdRef.current;
     const dept = deptFilterRef.current;
+    const nodes = nodesRef.current;
+    const edges = edgesRef.current;
 
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#070b14";
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle grid
+    ctx.strokeStyle = "rgba(255,255,255,0.025)";
+    ctx.lineWidth = 1;
+    const gs = 60;
+    for (let x = ((off.x % gs) + w / 2) % gs; x < w; x += gs) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = ((off.y % gs) + h / 2) % gs; y < h; y += gs) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(w / 2 + off.x, h / 2 + off.y);
+    ctx.scale(zoom, zoom);
+
+    const focusId = selectedId ?? hovered;
     const neighborIds = new Set<string>();
-    const focusId = selectedId || hovered;
     if (focusId) {
       edges.forEach((e) => {
         const src = typeof e.source === "object" ? (e.source as GraphNode).id : e.source as string;
@@ -189,56 +525,52 @@ export default function Brain() {
       });
     }
 
-    // Collect dept-related node ids for edge highlighting
     const deptNodeIds = dept
       ? new Set(nodes.filter((n) => n.group === dept).map((n) => n.id))
       : null;
 
-    particleRef.current = (particleRef.current + 0.004) % 1;
+    particleRef.current = (particleRef.current + 0.005) % 1;
 
-    // ─── Edges ───
+    // ── Edges ──
     edges.forEach((e) => {
       const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
       const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
       if (!src || !tgt || src.x == null || tgt.x == null) return;
 
-      const isConnected = focusId
-        ? (src.id === focusId || tgt.id === focusId)
-        : true;
+      const isConnected = focusId ? (src.id === focusId || tgt.id === focusId) : true;
 
       let alpha: number;
       if (dept) {
-        const isDeptEdge = deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id);
-        alpha = isDeptEdge ? (e.active ? 0.65 : 0.2) : 0.025;
+        alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (e.active ? 0.65 : 0.2) : 0.025;
       } else {
-        alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.35 : 0.12);
+        alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.32 : 0.1);
       }
 
       ctx.beginPath();
       ctx.moveTo(src.x!, src.y!);
       ctx.lineTo(tgt.x!, tgt.y!);
-      ctx.strokeStyle = e.active
-        ? `rgba(124, 92, 255, ${alpha})`
-        : `rgba(100, 110, 135, ${alpha})`;
-      ctx.lineWidth = (isConnected && e.active) ? 2 : 1;
+      ctx.strokeStyle = e.active ? `rgba(124,92,255,${alpha})` : `rgba(100,110,135,${alpha})`;
+      ctx.lineWidth = isConnected && e.active ? 2 : 1;
       ctx.stroke();
 
-      if (isConnected && e.label && e.active && alpha > 0.3) {
-        const mx2 = (src.x! + tgt.x!) / 2;
-        const my2 = (src.y! + tgt.y!) / 2;
+      // Edge label
+      if (isConnected && e.label && e.active && alpha > 0.3 && e.label !== "→") {
+        const mx = (src.x! + tgt.x!) / 2;
+        const my = (src.y! + tgt.y!) / 2;
         ctx.font = "8px Inter, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = `rgba(180,180,200,${alpha * 0.8})`;
-        ctx.fillText(e.label, mx2, my2 - 4);
+        ctx.fillText(e.label, mx, my - 4);
       }
 
+      // Particle on active connected edges
       if (e.active && isConnected && alpha > 0.3) {
         const t = particleRef.current;
         const px = src.x! + (tgt.x! - src.x!) * t;
         const py = src.y! + (tgt.y! - src.y!) * t;
         ctx.beginPath();
         ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(124, 92, 255, 0.95)";
+        ctx.fillStyle = "rgba(124,92,255,0.9)";
         ctx.shadowColor = "#7C5CFF";
         ctx.shadowBlur = 8;
         ctx.fill();
@@ -246,10 +578,10 @@ export default function Brain() {
       }
     });
 
-    // ─── Nodes ───
+    // ── Nodes ──
     nodes.forEach((node) => {
       if (node.x == null || node.y == null) return;
-      const cfg = NODE_CONFIG[node.type] || NODE_CONFIG.tool;
+      const cfg = NODE_CONFIG[node.type] ?? NODE_CONFIG.tool;
       const isHovered = node.id === hovered;
       const isSelected = node.id === selectedId;
       const isNeighbor = neighborIds.has(node.id);
@@ -270,30 +602,31 @@ export default function Brain() {
       ctx.save();
       ctx.globalAlpha = alpha;
 
+      // Selection ring
       if (isSelected) {
         ctx.beginPath();
         ctx.arc(node.x!, node.y!, r + 7, 0, Math.PI * 2);
         ctx.strokeStyle = cfg.color;
         ctx.lineWidth = 2;
-        ctx.globalAlpha = alpha * 0.4;
+        ctx.globalAlpha = alpha * 0.35;
         ctx.stroke();
         ctx.globalAlpha = alpha;
       }
 
       // Dept highlight ring
       if (dept && node.group === dept && !isFocused) {
-        const deptCfg = DEPT_CONFIG[dept];
-        if (deptCfg) {
+        const dc = DEPT_CONFIG[dept];
+        if (dc) {
           ctx.beginPath();
           ctx.arc(node.x!, node.y!, r + 4, 0, Math.PI * 2);
-          ctx.strokeStyle = deptCfg.color + "55";
+          ctx.strokeStyle = dc.color + "55";
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
       }
 
       ctx.shadowColor = isFocused ? cfg.color : "transparent";
-      ctx.shadowBlur = isFocused ? 18 : 0;
+      ctx.shadowBlur = isFocused ? 16 : 0;
 
       ctx.beginPath();
       ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
@@ -307,15 +640,16 @@ export default function Brain() {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      const initials = getInitials(node.label);
+      // Initials
       ctx.font = `bold ${Math.max(8, r * 0.6)}px Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = isFocused ? "#fff" : cfg.color;
       ctx.globalAlpha = alpha * (isFocused ? 1 : 0.9);
-      ctx.fillText(initials, node.x!, node.y!);
+      ctx.fillText(getInitials(node.label), node.x!, node.y!);
 
-      ctx.font = `${isFocused ? "bold " : ""}${Math.max(9, 11 / zoomRef.current)}px Inter, sans-serif`;
+      // Label below node (fixed 11px in world-space so it scales with zoom)
+      ctx.font = `${isFocused ? "600 " : ""}11px Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillStyle = isFocused ? "#E8ECF4" : "rgba(200,210,230,0.85)";
@@ -331,25 +665,29 @@ export default function Brain() {
     ctx.restore();
   }, []);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!el || !canvas) return;
-    const resize = () => {
-      canvas.width = el.clientWidth;
-      canvas.height = el.clientHeight;
+  // ─── RAF loop — only runs when needed ───────────────────────────────────────
+
+  const startLoop = useCallback(() => {
+    if (animFrameRef.current) return;
+    const loop = () => {
+      draw();
+      const stillRunning = !simSettledRef.current || interactingRef.current;
+      if (stillRunning) {
+        animFrameRef.current = requestAnimationFrame(loop);
+      } else {
+        animFrameRef.current = 0;
+      }
     };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    animFrameRef.current = requestAnimationFrame(loop);
+  }, [draw]);
+
+  // ─── Simulation setup ───────────────────────────────────────────────────────
 
   useEffect(() => {
     if (!graphData) return;
 
-    const filteredNodes: GraphNode[] = (graphData.nodes as GraphNode[]).filter((n) =>
-      search === "" || n.label.toLowerCase().includes(search.toLowerCase())
+    const filteredNodes: GraphNode[] = (graphData.nodes as GraphNode[]).filter(
+      (n) => search === "" || n.label.toLowerCase().includes(search.toLowerCase())
     );
     const filteredIds = new Set(filteredNodes.map((n) => n.id));
     const filteredEdges: GraphEdge[] = (graphData.edges as GraphEdge[])
@@ -364,54 +702,80 @@ export default function Brain() {
 
     if (simRef.current) simRef.current.stop();
     cancelAnimationFrame(animFrameRef.current);
+    animFrameRef.current = 0;
+    simSettledRef.current = false;
 
     const sim = forceSimulation<GraphNode>(nodes)
-      .force("link", forceLink<GraphNode, GraphEdge>(filteredEdges).id((d) => d.id).distance(100).strength(0.4))
-      .force("charge", forceManyBody().strength(-350))
+      .force("link", forceLink<GraphNode, GraphEdge>(filteredEdges).id((d) => d.id).distance(110).strength(0.4))
+      .force("charge", forceManyBody().strength(-380))
       .force("center", forceCenter(0, 0))
       .force("collide", forceCollide<GraphNode>((d) => {
-        const cfg = NODE_CONFIG[d.type] || NODE_CONFIG.tool;
-        return cfg.radius + 18;
+        const cfg = NODE_CONFIG[d.type] ?? NODE_CONFIG.tool;
+        return cfg.radius + 22;
       }))
-      .alphaDecay(0.015);
+      .alphaDecay(0.028);
+
+    sim.on("end", () => {
+      simSettledRef.current = true;
+      draw(); // final draw once settled
+    });
 
     simRef.current = sim;
     nodesRef.current = nodes;
     edgesRef.current = filteredEdges;
 
-    const tick = () => {
-      draw();
-      animFrameRef.current = requestAnimationFrame(tick);
-    };
-    animFrameRef.current = requestAnimationFrame(tick);
+    startLoop();
 
     return () => {
       cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = 0;
       sim.stop();
     };
-  }, [graphData, search, draw]);
+  }, [graphData, search, draw, startLoop]);
+
+  // ─── Hit test ───────────────────────────────────────────────────────────────
+
+  const getNodeAt = useCallback((clientX: number, clientY: number): GraphNode | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (clientX - rect.left - canvas.width / 2 - offsetRef.current.x) / zoomRef.current;
+    const my = (clientY - rect.top - canvas.height / 2 - offsetRef.current.y) / zoomRef.current;
+    let best: GraphNode | null = null;
+    let bestDist = Infinity;
+    for (const n of nodesRef.current) {
+      if (n.x == null || n.y == null) continue;
+      const dx = n.x - mx, dy = n.y - my;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const cfg = NODE_CONFIG[n.type] ?? NODE_CONFIG.tool;
+      if (dist < cfg.radius + 8 && dist < bestDist) { best = n; bestDist = dist; }
+    }
+    return best;
+  }, []);
+
+  // ─── Mouse handlers ─────────────────────────────────────────────────────────
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const d = dragRef.current;
     if (d.active) {
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
-      const newOffset = { x: d.offsetX + dx, y: d.offsetY + dy };
-      offsetRef.current = newOffset;
-      setOffset(newOffset);
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) d.moved = true;
+      // Only update ref — no setState to avoid React re-renders during pan
+      offsetRef.current = { x: d.offsetX + dx, y: d.offsetY + dy };
+      startLoop();
       return;
     }
     const node = getNodeAt(e.clientX, e.clientY);
     const id = node?.id ?? null;
     if (id !== hoveredRef.current) {
       hoveredRef.current = id;
-      setHoveredNodeId(id);
+      setHoveredNodeId(id); // needed to trigger side panel re-render
+      interactingRef.current = !!id;
+      if (id) startLoop();
     }
-    if (canvasRef.current) {
-      canvasRef.current.style.cursor = node ? "pointer" : "grab";
-    }
-  }, [getNodeAt]);
+    if (canvasRef.current) canvasRef.current.style.cursor = node ? "pointer" : "grab";
+  }, [getNodeAt, startLoop]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     dragRef.current = {
@@ -422,13 +786,18 @@ export default function Brain() {
       offsetX: offsetRef.current.x,
       offsetY: offsetRef.current.y,
     };
+    interactingRef.current = true;
+    startLoop();
     if (canvasRef.current) canvasRef.current.style.cursor = "grabbing";
-  }, []);
+  }, [startLoop]);
 
   const handleMouseUp = useCallback(() => {
     dragRef.current.active = false;
+    interactingRef.current = !!hoveredRef.current;
     if (canvasRef.current) canvasRef.current.style.cursor = "grab";
-  }, []);
+    // Draw once to ensure final state
+    draw();
+  }, [draw]);
 
   const handleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (dragRef.current.moved) return;
@@ -440,47 +809,51 @@ export default function Brain() {
     }
 
     const connections = edgesRef.current
-      .map((edge) => {
+      .flatMap((edge) => {
         const src = typeof edge.source === "object" ? (edge.source as GraphNode).id : edge.source as string;
         const tgt = typeof edge.target === "object" ? (edge.target as GraphNode).id : edge.target as string;
-        if (src === node.id) return tgt;
-        if (tgt === node.id) return src;
-        return null;
-      })
-      .filter(Boolean) as string[];
+        if (src === node.id) return [tgt];
+        if (tgt === node.id) return [src];
+        return [];
+      });
 
     const connectedLabels = [...new Set(connections)].map(
       (id) => nodesRef.current.find((n) => n.id === id)?.label ?? id
     );
 
     selectedIdRef.current = node.id;
-    setSelectedNode({
-      id: node.id,
-      label: node.label,
-      type: node.type,
-      group: node.group,
-      metadata: node.metadata,
-      connections: connectedLabels,
-    });
-  }, [getNodeAt]);
+    setSelectedNode({ id: node.id, label: node.label, type: node.type, group: node.group, metadata: node.metadata, connections: connectedLabels });
+    interactingRef.current = true;
+    startLoop();
+  }, [getNodeAt, startLoop]);
 
   const handleWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    const newZoom = Math.min(3, Math.max(0.3, zoomRef.current * (e.deltaY > 0 ? 0.9 : 1.1)));
-    zoomRef.current = newZoom;
-    setZoom(newZoom);
-  }, []);
+    // Update ref only — no setState avoids jitter during continuous zoom
+    zoomRef.current = Math.min(3, Math.max(0.25, zoomRef.current * (e.deltaY > 0 ? 0.9 : 1.1)));
+    startLoop();
+  }, [startLoop]);
+
+  const handleMouseLeave = useCallback(() => {
+    dragRef.current.active = false;
+    hoveredRef.current = null;
+    setHoveredNodeId(null);
+    interactingRef.current = false;
+    draw();
+    if (canvasRef.current) canvasRef.current.style.cursor = "grab";
+  }, [draw]);
 
   const resetView = () => {
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
     zoomRef.current = 1;
     offsetRef.current = { x: 0, y: 0 };
+    startLoop();
   };
 
   const closePanel = () => {
     selectedIdRef.current = null;
     setSelectedNode(null);
+    interactingRef.current = false;
+    draw();
   };
 
   const toggleDept = (group: string) => {
@@ -489,12 +862,11 @@ export default function Brain() {
       deptFilterRef.current = next;
       return next;
     });
-    // Clear node selection when switching dept
     selectedIdRef.current = null;
     setSelectedNode(null);
+    startLoop();
   };
 
-  // Get dept stack: tools for the filtered department
   const deptTools = deptFilter && graphData
     ? (graphData.nodes as GraphNode[]).filter((n) => n.type === "tool" && n.group === deptFilter)
     : [];
@@ -505,430 +877,345 @@ export default function Brain() {
   const showDeptPanel = !!deptFilter && !selectedNode;
   const showNodePanel = !!selectedNode;
 
+  // ─── Render ─────────────────────────────────────────────────────────────────
+
   return (
-    <div className="flex h-full bg-[#070b14] relative overflow-hidden">
-      <div ref={containerRef} className="flex-1 relative">
-        {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center z-10">
-            <div className="text-center space-y-3">
-              <div className="w-12 h-12 rounded-full border-2 border-primary/30 border-t-primary animate-spin mx-auto" />
-              <p className="text-sm text-muted-foreground">Loading company brain...</p>
-            </div>
-          </div>
-        )}
+    <div className="flex flex-col h-full bg-[#070b14]">
+      {/* View toggle bar */}
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border/30 bg-background/60 backdrop-blur shrink-0">
+        <button
+          onClick={() => setView("graph")}
+          className={[
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+            view === "graph"
+              ? "bg-primary/15 text-primary border border-primary/25"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+          ].join(" ")}
+        >
+          <Network className="w-3.5 h-3.5" />
+          Tool Graph
+        </button>
+        <button
+          onClick={() => setView("org")}
+          className={[
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+            view === "org"
+              ? "bg-primary/15 text-primary border border-primary/25"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+          ].join(" ")}
+        >
+          <Building2 className="w-3.5 h-3.5" />
+          Org Chart
+        </button>
+      </div>
 
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0"
-          onMouseMove={handleMouseMove}
-          onMouseDown={handleMouseDown}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-          onClick={handleClick}
-          onWheel={handleWheel}
-        />
-
-        {/* Top overlay */}
-        <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none z-10">
-          {/* Left: title + dept filter + search + legend */}
-          <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-border/50 rounded-xl p-4 shadow-xl w-72 space-y-3">
-            <div>
-              <h1 className="text-base font-bold font-display text-foreground">Company Brain</h1>
-              <p className="text-[11px] text-muted-foreground">Click any node to explore it</p>
-            </div>
-
-            {/* Department pills */}
-            <div>
-              <p className="text-[9px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Filter by department</p>
-              <div className="flex flex-wrap gap-1">
-                {Object.entries(DEPT_CONFIG).map(([group, cfg]) => {
-                  const active = deptFilter === group;
-                  return (
-                    <button
-                      key={group}
-                      onClick={() => toggleDept(group)}
-                      className="text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium"
-                      style={{
-                        color: active ? "#fff" : cfg.color,
-                        backgroundColor: active ? cfg.color : cfg.color + "15",
-                        borderColor: active ? cfg.color : cfg.color + "40",
-                      }}
-                    >
-                      {cfg.label}
-                    </button>
-                  );
-                })}
-                {deptFilter && (
-                  <button
-                    onClick={() => { setDeptFilter(null); deptFilterRef.current = null; }}
-                    className="text-[10px] px-2 py-0.5 rounded-full border border-border/40 text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="relative">
-              <Input
-                placeholder="Search tools, teams, people..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-8 text-sm bg-background/70 border-border/50 pr-8"
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* Legend */}
-            <div className="grid grid-cols-2 gap-1">
-              {Object.entries(NODE_CONFIG).map(([type, cfg]) => (
-                <div key={type} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cfg.color, opacity: 0.8 }} />
-                  {TYPE_LABELS[type]}
+      {/* Content area */}
+      <div className="flex-1 overflow-hidden">
+        {view === "org" ? (
+          <OrgChartView />
+        ) : (
+          <div className="flex h-full relative overflow-hidden">
+            <div ref={containerRef} className="flex-1 relative">
+              {isLoading && (
+                <div className="absolute inset-0 flex items-center justify-center z-10">
+                  <div className="text-center space-y-3">
+                    <div className="w-12 h-12 rounded-full border-2 border-primary/30 border-t-primary animate-spin mx-auto" />
+                    <p className="text-sm text-muted-foreground">Loading company brain...</p>
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
+              )}
 
-          {/* Right: Stack Gaps */}
-          {suggestions && suggestions.length > 0 && !deptFilter && (
-            <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-accent/25 rounded-xl p-4 shadow-xl w-64 space-y-2">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Sparkles className="w-3.5 h-3.5 text-accent" />
-                <p className="text-xs font-semibold text-accent">Stack Gaps</p>
-              </div>
-              {suggestions.slice(0, 3).map((p) => (
-                <Link key={p.id} href={`/product/${p.slug}`}>
-                  <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-accent/10 border border-transparent hover:border-accent/20 transition-colors cursor-pointer">
-                    <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
-                      {p.name[0]}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">{p.name}</p>
-                      <p className="text-[9px] text-muted-foreground truncate">{p.whyForYouBadge || p.category}</p>
+              <canvas
+                ref={canvasRef}
+                className="absolute inset-0 cursor-grab"
+                onMouseMove={handleMouseMove}
+                onMouseDown={handleMouseDown}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseLeave}
+                onClick={handleClick}
+                onWheel={handleWheel}
+              />
+
+              {/* Top overlay controls */}
+              <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none z-10">
+                {/* Left: controls panel */}
+                <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-border/50 rounded-xl p-4 shadow-xl w-72 space-y-3">
+                  <div>
+                    <h1 className="text-sm font-bold text-foreground">Tool Graph</h1>
+                    <p className="text-[11px] text-muted-foreground">Click any node to explore connections</p>
+                  </div>
+
+                  {/* Dept pills */}
+                  <div>
+                    <p className="text-[9px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Filter by department</p>
+                    <div className="flex flex-wrap gap-1">
+                      {Object.entries(DEPT_CONFIG).map(([group, cfg]) => {
+                        const active = deptFilter === group;
+                        return (
+                          <button
+                            key={group}
+                            onClick={() => toggleDept(group)}
+                            className="text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium"
+                            style={{
+                              color: active ? "#fff" : cfg.color,
+                              backgroundColor: active ? cfg.color : cfg.color + "15",
+                              borderColor: active ? cfg.color : cfg.color + "40",
+                            }}
+                          >
+                            {cfg.label}
+                          </button>
+                        );
+                      })}
+                      {deptFilter && (
+                        <button
+                          onClick={() => { setDeptFilter(null); deptFilterRef.current = null; startLoop(); }}
+                          className="text-[10px] px-2 py-0.5 rounded-full border border-border/40 text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          Clear
+                        </button>
+                      )}
                     </div>
                   </div>
-                </Link>
-              ))}
+
+                  {/* Search */}
+                  <div className="relative">
+                    <Input
+                      placeholder="Search nodes..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="h-8 text-sm bg-background/70 border-border/50 pr-8"
+                    />
+                    {search && (
+                      <button
+                        onClick={() => setSearch("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Legend */}
+                  <div className="grid grid-cols-2 gap-1">
+                    {Object.entries(NODE_CONFIG).map(([type, cfg]) => (
+                      <div key={type} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                        <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.color, opacity: 0.85 }} />
+                        {TYPE_LABELS[type]}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Right: Stack Gaps */}
+                {suggestions && suggestions.length > 0 && !deptFilter && (
+                  <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-primary/20 rounded-xl p-4 shadow-xl w-64 space-y-2">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <Sparkles className="w-3.5 h-3.5 text-primary" />
+                      <p className="text-xs font-semibold text-primary">Stack Gaps</p>
+                    </div>
+                    {suggestions.slice(0, 3).map((p) => (
+                      <Link key={p.id} href={`/product/${p.slug}`}>
+                        <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-primary/10 border border-transparent hover:border-primary/20 transition-colors cursor-pointer">
+                          <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                            {(p.name ?? "").slice(0, 2)}
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-foreground">{p.name}</p>
+                            <p className="text-[10px] text-muted-foreground line-clamp-1">{p.tagline}</p>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom-right: zoom controls */}
+              <div className="absolute bottom-4 right-4 flex flex-col gap-1.5 z-10">
+                <button
+                  onClick={() => { zoomRef.current = Math.min(3, zoomRef.current * 1.2); startLoop(); }}
+                  className="w-8 h-8 rounded-lg bg-background/80 backdrop-blur border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background transition-all text-sm font-bold"
+                >+</button>
+                <button
+                  onClick={() => { zoomRef.current = Math.max(0.25, zoomRef.current * 0.8); startLoop(); }}
+                  className="w-8 h-8 rounded-lg bg-background/80 backdrop-blur border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background transition-all text-sm font-bold"
+                >−</button>
+                <button
+                  onClick={resetView}
+                  className="w-8 h-8 rounded-lg bg-background/80 backdrop-blur border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background transition-all"
+                  title="Reset view"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* Zoom controls */}
-        <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-1.5">
-          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={() => { const z = Math.min(3, zoomRef.current * 1.25); zoomRef.current = z; setZoom(z); }}>
-            <ZoomIn className="w-3.5 h-3.5" />
-          </Button>
-          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={() => { const z = Math.max(0.3, zoomRef.current * 0.8); zoomRef.current = z; setZoom(z); }}>
-            <ZoomOut className="w-3.5 h-3.5" />
-          </Button>
-          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={resetView}>
-            <Maximize2 className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+            {/* Dept sidebar */}
+            <AnimatePresence>
+              {showDeptPanel && deptFilter && (
+                <motion.aside
+                  key="dept-panel"
+                  initial={{ x: 320, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 320, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 36 }}
+                  className="w-72 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
+                >
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-semibold text-sm" style={{ color: DEPT_CONFIG[deptFilter]?.color }}>
+                          {DEPT_FULL[deptFilter] ?? deptFilter}
+                        </h3>
+                        {deptTeam && (
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {(deptTeam.metadata?.headcount as number)} people · {deptTeam.metadata?.budget as string}
+                          </p>
+                        )}
+                      </div>
+                      <button onClick={() => { setDeptFilter(null); deptFilterRef.current = null; }} className="p-1 hover:bg-muted rounded-md">
+                        <X className="w-3.5 h-3.5 text-muted-foreground" />
+                      </button>
+                    </div>
 
-        {!selectedNode && !deptFilter && (
-          <div className="absolute bottom-4 left-4 z-10">
-            <p className="text-[11px] text-muted-foreground/60 font-mono">
-              {nodesRef.current.length} nodes · scroll to zoom · drag to pan
-            </p>
+                    {deptTeam && (
+                      <div className="rounded-lg border border-border/50 p-3">
+                        <p className="text-[10px] text-muted-foreground mb-0.5">Team lead</p>
+                        <p className="text-xs font-medium text-foreground">{deptTeam.metadata?.lead as string}</p>
+                      </div>
+                    )}
+
+                    {deptTools.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+                          Stack ({deptTools.length})
+                        </p>
+                        <div className="space-y-1.5">
+                          {deptTools.map((tool) => (
+                            <div key={tool.id} className="flex items-center justify-between p-2.5 rounded-lg border border-border/40 bg-card/50">
+                              <div className="flex items-center gap-2">
+                                <div className="w-5 h-5 rounded bg-primary/20 flex items-center justify-center">
+                                  <Wrench className="w-2.5 h-2.5 text-primary" />
+                                </div>
+                                <div>
+                                  <p className="text-xs font-medium text-foreground">{tool.label}</p>
+                                  <p className="text-[9px] text-muted-foreground">{tool.metadata?.users as number} users</p>
+                                </div>
+                              </div>
+                              <p className="text-[10px] text-muted-foreground">{tool.metadata?.spend as string}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </motion.aside>
+              )}
+            </AnimatePresence>
+
+            {/* Node detail sidebar */}
+            <AnimatePresence>
+              {showNodePanel && selectedNode && (
+                <motion.aside
+                  key="node-panel"
+                  initial={{ x: 320, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 320, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 36 }}
+                  className="w-72 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
+                >
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: (NODE_CONFIG[selectedNode.type] ?? NODE_CONFIG.tool).color + "22" }}
+                        >
+                          <span style={{ color: (NODE_CONFIG[selectedNode.type] ?? NODE_CONFIG.tool).color }}>
+                            {selectedNode.type === "tool" ? <Wrench className="w-4 h-4" /> :
+                             selectedNode.type === "team" || selectedNode.type === "person" ? <Users className="w-4 h-4" /> :
+                             selectedNode.type === "workflow" ? <GitBranch className="w-4 h-4" /> :
+                             selectedNode.type === "document" ? <FileText className="w-4 h-4" /> :
+                             <Folder className="w-4 h-4" />}
+                          </span>
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-sm text-foreground">{selectedNode.label}</h3>
+                          <p className="text-[10px] text-muted-foreground capitalize">
+                            {TYPE_LABELS[selectedNode.type] ?? selectedNode.type} · {DEPT_FULL[selectedNode.group] ?? selectedNode.group}
+                          </p>
+                        </div>
+                      </div>
+                      <button onClick={closePanel} className="p-1 hover:bg-muted rounded-md transition-colors">
+                        <X className="w-3.5 h-3.5 text-muted-foreground" />
+                      </button>
+                    </div>
+
+                    {/* Metadata */}
+                    {selectedNode.metadata && Object.keys(selectedNode.metadata).length > 0 && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {Object.entries(selectedNode.metadata).map(([k, v]) => {
+                          if (k === "logoUrl" || k === "tools" || Array.isArray(v)) return null;
+                          return (
+                            <div key={k} className="rounded-lg border border-border/50 p-2.5">
+                              <p className="text-[9px] text-muted-foreground capitalize mb-0.5">{k.replace(/([A-Z])/g, " $1")}</p>
+                              <p className="text-xs font-medium text-foreground truncate">{String(v)}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Tools list if person */}
+                    {selectedNode.type === "person" && Array.isArray(selectedNode.metadata?.tools) && (
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">Tools used</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(selectedNode.metadata!.tools as string[]).map((t) => (
+                            <span key={t} className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 capitalize">{t}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Tool actions */}
+                    {selectedNode.type === "tool" && (
+                      <div className="flex flex-col gap-2">
+                        <Link href={`/product/${selectedNode.id.replace("t-", "")}`}>
+                          <Button size="sm" className="w-full" variant="outline">View in Marketplace</Button>
+                        </Link>
+                        <Button
+                          size="sm"
+                          className="w-full"
+                          variant={requestedTools.has(selectedNode.id) ? "ghost" : "default"}
+                          onClick={() => setRequestedTools((prev) => new Set([...prev, selectedNode.id]))}
+                          disabled={requestedTools.has(selectedNode.id)}
+                        >
+                          {requestedTools.has(selectedNode.id) ? "Access Requested ✓" : "Request Access"}
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Connections */}
+                    {selectedNode.connections.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+                          Connected to ({selectedNode.connections.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {selectedNode.connections.map((c) => (
+                            <span key={c} className="text-[10px] px-2 py-0.5 rounded-full bg-muted/60 text-muted-foreground border border-border/40">{c}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </motion.aside>
+              )}
+            </AnimatePresence>
           </div>
         )}
       </div>
-
-      {/* ─── Department Stack Panel ─── */}
-      <AnimatePresence>
-        {showDeptPanel && deptFilter && (
-          <motion.div
-            initial={{ x: 340, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 340, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 320, damping: 32 }}
-            className="w-80 bg-background/95 backdrop-blur-xl border-l border-border/60 flex flex-col z-20 shadow-2xl"
-          >
-            {/* Header */}
-            <div className="flex items-start justify-between p-5 border-b border-border/50">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: DEPT_CONFIG[deptFilter]?.color }}
-                  />
-                  <h2 className="font-bold text-foreground font-display">{DEPT_FULL[deptFilter]}</h2>
-                </div>
-                {deptTeam && (
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-                    <span>{String(deptTeam.metadata?.headcount ?? "—")} people</span>
-                    <span className="text-border">·</span>
-                    <span>Lead: {String(deptTeam.metadata?.lead ?? "—")}</span>
-                  </div>
-                )}
-              </div>
-              <button onClick={() => { setDeptFilter(null); deptFilterRef.current = null; }} className="text-muted-foreground hover:text-foreground transition-colors mt-0.5">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              {/* Team stats */}
-              {deptTeam && (
-                <div className="p-4 border-b border-border/40">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-card/50 border border-border/40 rounded-lg p-3">
-                      <p className="text-[9px] uppercase tracking-widest text-muted-foreground mb-1">Headcount</p>
-                      <p className="text-lg font-bold text-foreground">{String(deptTeam.metadata?.headcount ?? "—")}</p>
-                    </div>
-                    <div className="bg-card/50 border border-border/40 rounded-lg p-3">
-                      <p className="text-[9px] uppercase tracking-widest text-muted-foreground mb-1">Budget</p>
-                      <p className="text-lg font-bold text-foreground">{String(deptTeam.metadata?.budget ?? "—")}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Tools */}
-              <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    Tools ({deptTools.length})
-                  </p>
-                  <button className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
-                    <Download className="w-3 h-3" />
-                    Export
-                  </button>
-                </div>
-
-                {deptTools.length === 0 && (
-                  <p className="text-xs text-muted-foreground">No tools found for this department.</p>
-                )}
-
-                {deptTools.map((tool) => {
-                  const isRequested = requestedTools.has(tool.id);
-                  return (
-                    <div
-                      key={tool.id}
-                      className="bg-card/40 border border-border/40 rounded-xl p-3 space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold shrink-0"
-                            style={{
-                              backgroundColor: NODE_CONFIG.tool.color + "20",
-                              color: NODE_CONFIG.tool.color,
-                              border: `1px solid ${NODE_CONFIG.tool.color}40`,
-                            }}
-                          >
-                            {tool.label.slice(0, 2).toUpperCase()}
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-foreground leading-tight">{tool.label}</p>
-                            <p className="text-[10px] text-muted-foreground">{String(tool.metadata?.category ?? "")}</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            setRequestedTools((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(tool.id)) next.delete(tool.id);
-                              else next.add(tool.id);
-                              return next;
-                            });
-                          }}
-                          className="text-[10px] px-2 py-1 rounded-md border transition-all font-medium shrink-0"
-                          style={
-                            isRequested
-                              ? { color: "#10B981", backgroundColor: "#10B98115", borderColor: "#10B98140" }
-                              : { color: NODE_CONFIG.tool.color, backgroundColor: NODE_CONFIG.tool.color + "15", borderColor: NODE_CONFIG.tool.color + "40" }
-                          }
-                        >
-                          {isRequested ? "✓ Requested" : "Request Access"}
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1.5 text-center">
-                        <div className="bg-background/40 rounded-md px-1 py-1.5">
-                          <p className="text-[9px] text-muted-foreground">Users</p>
-                          <p className="text-xs font-semibold text-foreground">{String(tool.metadata?.users ?? "—")}</p>
-                        </div>
-                        <div className="bg-background/40 rounded-md px-1 py-1.5">
-                          <p className="text-[9px] text-muted-foreground">Spend</p>
-                          <p className="text-xs font-semibold text-foreground">{String(tool.metadata?.spend ?? "—")}</p>
-                        </div>
-                        <div className="bg-background/40 rounded-md px-1 py-1.5">
-                          <p className="text-[9px] text-muted-foreground">Owner</p>
-                          <p className="text-[9px] font-semibold text-foreground truncate">{String(tool.metadata?.owner ?? "—").split(" ")[0]}</p>
-                        </div>
-                      </div>
-
-                      <Link href={`/product/${tool.label.toLowerCase().replace(/[\s.]+/g, "-")}`}>
-                        <button className="w-full flex items-center justify-center gap-1.5 text-[10px] text-muted-foreground hover:text-foreground py-1 border border-border/30 rounded-md hover:border-border/60 transition-colors">
-                          View in Marketplace <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </Link>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ─── Node Detail Panel ─── */}
-      <AnimatePresence>
-        {showNodePanel && selectedNode && (
-          <motion.div
-            initial={{ x: 340, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 340, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 320, damping: 32 }}
-            className="w-80 bg-background/95 backdrop-blur-xl border-l border-border/60 flex flex-col z-20 shadow-2xl"
-          >
-            <div className="flex items-start justify-between p-5 border-b border-border/50">
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-sm font-bold"
-                  style={{
-                    backgroundColor: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color + "22",
-                    color: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color,
-                    border: `1.5px solid ${(NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color}55`,
-                  }}
-                >
-                  {getInitials(selectedNode.label)}
-                </div>
-                <div>
-                  <h2 className="font-bold text-foreground font-display leading-tight">{selectedNode.label}</h2>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span style={{ color: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color }}>
-                      {TYPE_ICONS[selectedNode.type]}
-                    </span>
-                    <span className="text-xs text-muted-foreground capitalize">{TYPE_LABELS[selectedNode.type]}</span>
-                    <span className="text-muted-foreground/40">·</span>
-                    <span className="text-xs text-muted-foreground capitalize">{selectedNode.group}</span>
-                  </div>
-                </div>
-              </div>
-              <button onClick={closePanel} className="text-muted-foreground hover:text-foreground transition-colors mt-0.5">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {selectedNode.metadata && Object.keys(selectedNode.metadata).length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Details</p>
-                  <div className="bg-card/50 border border-border/50 rounded-xl overflow-hidden">
-                    {Object.entries(selectedNode.metadata).map(([key, val], i, arr) => {
-                      if (Array.isArray(val)) return null;
-                      const formatted = String(val);
-                      return (
-                        <div key={key} className={`flex items-center justify-between px-4 py-2.5 text-sm ${i < arr.length - 1 ? "border-b border-border/30" : ""}`}>
-                          <span className="text-muted-foreground capitalize">{key.replace(/_/g, " ")}</span>
-                          <span className="font-medium text-foreground text-right ml-4 truncate max-w-[140px]">{formatted}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {selectedNode.connections.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    Connected to ({selectedNode.connections.length})
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedNode.connections.map((label) => {
-                      const node = nodesRef.current.find((n) => n.label === label);
-                      const cfg = NODE_CONFIG[node?.type || "tool"] || NODE_CONFIG.tool;
-                      return (
-                        <button
-                          key={label}
-                          onClick={() => {
-                            if (!node) return;
-                            const connIds = edgesRef.current.map((edge) => {
-                              const src = typeof edge.source === "object" ? (edge.source as GraphNode).id : edge.source as string;
-                              const tgt = typeof edge.target === "object" ? (edge.target as GraphNode).id : edge.target as string;
-                              if (src === node.id) return tgt;
-                              if (tgt === node.id) return src;
-                              return null;
-                            }).filter(Boolean) as string[];
-                            const connLabels = [...new Set(connIds)].map((id) => nodesRef.current.find((n) => n.id === id)?.label ?? id);
-                            selectedIdRef.current = node.id;
-                            setSelectedNode({ id: node.id, label: node.label, type: node.type, group: node.group, metadata: node.metadata, connections: connLabels });
-                          }}
-                          className="text-xs px-2.5 py-1 rounded-full border transition-colors hover:opacity-80"
-                          style={{
-                            color: cfg.color,
-                            borderColor: cfg.color + "44",
-                            backgroundColor: cfg.color + "11",
-                          }}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {selectedNode.type === "tool" && (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Actions</p>
-                  <div className="space-y-2">
-                    <Link href={`/product/${selectedNode.label.toLowerCase().replace(/\s+/g, "-")}`}>
-                      <Button variant="outline" className="w-full justify-start gap-2 h-9 text-sm" onClick={closePanel}>
-                        <Info className="w-3.5 h-3.5" />
-                        View in Marketplace
-                      </Button>
-                    </Link>
-                    <Link href={`/learn?tool=${selectedNode.label}`}>
-                      <Button variant="outline" className="w-full justify-start gap-2 h-9 text-sm" onClick={closePanel}>
-                        <GitBranch className="w-3.5 h-3.5" />
-                        Find Learning Modules
-                      </Button>
-                    </Link>
-                    {deptFilter && (
-                      <Button
-                        variant="outline"
-                        className="w-full justify-start gap-2 h-9 text-sm"
-                        onClick={() => {
-                          setRequestedTools((prev) => {
-                            const next = new Set(prev);
-                            next.add(selectedNode.id);
-                            return next;
-                          });
-                          closePanel();
-                        }}
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Add to My Stack
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 flex gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {deptFilter
-                    ? `You're viewing the ${DEPT_FULL[deptFilter]} stack. Use "Add to My Stack" to request access to any tool.`
-                    : "Click any connection pill above to jump to that node in the graph."}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

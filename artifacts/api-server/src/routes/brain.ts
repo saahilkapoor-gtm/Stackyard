@@ -70,6 +70,7 @@ const BRAIN_NODES = [
   { id: "team-security",  label: "Security & IT",      type: "team", group: "security",    metadata: { headcount: 6,  lead: "James Koh",     budget: "$0.6M" } },
 
   // ── PEOPLE ────────────────────────────────────────────────────────────────
+  { id: "p-sarah",   label: "Sarah Chen",    type: "person", group: "ops",         metadata: { role: "CEO & Co-Founder",    tools: ["notion", "slack", "linear"] } },
   { id: "p-priya",   label: "Priya Singh",   type: "person", group: "engineering", metadata: { role: "VP Engineering",      tools: ["linear", "github", "datadog", "aws"] } },
   { id: "p-james",   label: "James Koh",     type: "person", group: "engineering", metadata: { role: "Head of Platform",    tools: ["aws", "datadog", "sentry", "okta"] } },
   { id: "p-mara",    label: "Mara Voss",     type: "person", group: "design",      metadata: { role: "Head of Design",      tools: ["figma", "notion", "loom"] } },
@@ -176,6 +177,18 @@ const BRAIN_EDGES = [
   { id: "e-sec-okta",      source: "team-security", target: "t-okta",       label: "manages", active: true, strength: 1.0 },
   { id: "e-sec-1p",        source: "team-security", target: "t-1password",  label: "manages", active: true, strength: 1.0 },
   { id: "e-sec-aws",       source: "team-security", target: "t-aws",        label: "audits", active: true, strength: 0.8 },
+
+  // CEO → direct reports
+  { id: "e-sarah-tyler",   source: "p-sarah",   target: "p-tyler",       label: "→", active: true, strength: 0.8 },
+  { id: "e-sarah-priya",   source: "p-sarah",   target: "p-priya",       label: "→", active: true, strength: 0.8 },
+  { id: "e-sarah-alex",    source: "p-sarah",   target: "p-alex",        label: "→", active: true, strength: 0.8 },
+  { id: "e-sarah-nina",    source: "p-sarah",   target: "p-nina",        label: "→", active: true, strength: 0.8 },
+  { id: "e-sarah-mara",    source: "p-sarah",   target: "p-mara",        label: "→", active: true, strength: 0.8 },
+  { id: "e-tyler-leon",    source: "p-tyler",   target: "p-leon",        label: "→", active: true, strength: 0.8 },
+  { id: "e-tyler-dana",    source: "p-tyler",   target: "p-dana",        label: "→", active: true, strength: 0.8 },
+  { id: "e-tyler-rachel",  source: "p-tyler",   target: "p-rachel",      label: "→", active: true, strength: 0.8 },
+  { id: "e-priya-james",   source: "p-priya",   target: "p-james",       label: "→", active: true, strength: 0.8 },
+  { id: "e-nina-sam",      source: "p-nina",    target: "p-sam",         label: "→", active: true, strength: 0.8 },
 
   // Person → Team ("leads")
   { id: "e-priya-sweng",   source: "p-priya",   target: "team-sw-eng",   label: "leads", active: true, strength: 1.0 },
