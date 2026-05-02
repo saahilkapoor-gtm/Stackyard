@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Compass, Network, GraduationCap, Sparkles, Settings, Hexagon } from "lucide-react";
+import { Compass, Network, GraduationCap, Sparkles, Settings, Hexagon, Layers } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
@@ -8,6 +8,7 @@ export function Sidebar() {
   const links = [
     { href: "/", label: "Discover", icon: Compass },
     { href: "/marketplace", label: "Marketplace", icon: Hexagon },
+    { href: "/stack", label: "My Stack", icon: Layers },
     { href: "/brain", label: "Brain", icon: Network },
     { href: "/learn", label: "Learn", icon: GraduationCap },
     { href: "/scout", label: "Scout", icon: Sparkles },
