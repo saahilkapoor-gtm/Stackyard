@@ -190,6 +190,64 @@ const BRAIN_EDGES = [
   { id: "e-priya-james",   source: "p-priya",   target: "p-james",       label: "→", active: true, strength: 0.8 },
   { id: "e-nina-sam",      source: "p-nina",    target: "p-sam",         label: "→", active: true, strength: 0.8 },
 
+  // ── Universal tools (company-wide) ─────────────────────────────────────────
+  // Slack — 198 users
+  { id: "e-sweng-slack",   source: "team-sw-eng",   target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-robeng-slack",  source: "team-robotics",  target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-design-slack",  source: "team-design",    target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-product-slack", source: "team-product",   target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-sales-slack",   source: "team-sales",     target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-mktg-slack",    source: "team-marketing", target: "t-slack", label: "uses", active: true, strength: 0.80 },
+  { id: "e-cs-slack",      source: "team-cs",        target: "t-slack", label: "uses", active: true, strength: 0.85 },
+  { id: "e-fin-slack",     source: "team-finance",   target: "t-slack", label: "uses", active: true, strength: 0.80 },
+  { id: "e-hr-slack",      source: "team-hr",        target: "t-slack", label: "uses", active: true, strength: 0.80 },
+  { id: "e-sec-slack",     source: "team-security",  target: "t-slack", label: "uses", active: true, strength: 0.80 },
+
+  // Notion — 187 users
+  { id: "e-sweng-notion",   source: "team-sw-eng",   target: "t-notion", label: "uses", active: true, strength: 0.80 },
+  { id: "e-robeng-notion",  source: "team-robotics",  target: "t-notion", label: "uses", active: true, strength: 0.75 },
+  { id: "e-design-notion",  source: "team-design",    target: "t-notion", label: "uses", active: true, strength: 0.80 },
+  { id: "e-product-notion", source: "team-product",   target: "t-notion", label: "uses", active: true, strength: 0.85 },
+  { id: "e-sales-notion",   source: "team-sales",     target: "t-notion", label: "uses", active: true, strength: 0.80 },
+  { id: "e-mktg-notion",    source: "team-marketing", target: "t-notion", label: "uses", active: true, strength: 0.75 },
+  { id: "e-cs-notion",      source: "team-cs",        target: "t-notion", label: "uses", active: true, strength: 0.80 },
+  { id: "e-fin-notion",     source: "team-finance",   target: "t-notion", label: "uses", active: true, strength: 0.75 },
+  { id: "e-hr-notion",      source: "team-hr",        target: "t-notion", label: "uses", active: true, strength: 0.80 },
+  { id: "e-sec-notion",     source: "team-security",  target: "t-notion", label: "uses", active: true, strength: 0.70 },
+
+  // Zoom — 194 users
+  { id: "e-sweng-zoom",   source: "team-sw-eng",   target: "t-zoom", label: "uses", active: true, strength: 0.80 },
+  { id: "e-robeng-zoom",  source: "team-robotics",  target: "t-zoom", label: "uses", active: true, strength: 0.80 },
+  { id: "e-design-zoom",  source: "team-design",    target: "t-zoom", label: "uses", active: true, strength: 0.80 },
+  { id: "e-product-zoom", source: "team-product",   target: "t-zoom", label: "uses", active: true, strength: 0.80 },
+  { id: "e-sales-zoom",   source: "team-sales",     target: "t-zoom", label: "uses", active: true, strength: 0.85 },
+  { id: "e-mktg-zoom",    source: "team-marketing", target: "t-zoom", label: "uses", active: true, strength: 0.75 },
+  { id: "e-cs-zoom",      source: "team-cs",        target: "t-zoom", label: "uses", active: true, strength: 0.80 },
+  { id: "e-fin-zoom",     source: "team-finance",   target: "t-zoom", label: "uses", active: true, strength: 0.75 },
+  { id: "e-hr-zoom",      source: "team-hr",        target: "t-zoom", label: "uses", active: true, strength: 0.75 },
+  { id: "e-sec-zoom",     source: "team-security",  target: "t-zoom", label: "uses", active: true, strength: 0.70 },
+
+  // Loom — async video, broad usage
+  { id: "e-sweng-loom",   source: "team-sw-eng",   target: "t-loom", label: "uses", active: true, strength: 0.70 },
+  { id: "e-product-loom", source: "team-product",   target: "t-loom", label: "uses", active: true, strength: 0.75 },
+  { id: "e-sales-loom",   source: "team-sales",     target: "t-loom", label: "uses", active: true, strength: 0.70 },
+  { id: "e-mktg-loom",    source: "team-marketing", target: "t-loom", label: "uses", active: true, strength: 0.70 },
+  { id: "e-hr-loom",      source: "team-hr",        target: "t-loom", label: "uses", active: true, strength: 0.65 },
+
+  // Okta / 1Password — SSO and security for everyone
+  { id: "e-sweng-okta",   source: "team-sw-eng",   target: "t-okta",    label: "uses", active: true, strength: 0.75 },
+  { id: "e-robeng-okta",  source: "team-robotics",  target: "t-okta",    label: "uses", active: true, strength: 0.70 },
+  { id: "e-design-okta",  source: "team-design",    target: "t-okta",    label: "uses", active: true, strength: 0.70 },
+  { id: "e-product-okta", source: "team-product",   target: "t-okta",    label: "uses", active: true, strength: 0.70 },
+  { id: "e-sales-okta",   source: "team-sales",     target: "t-okta",    label: "uses", active: true, strength: 0.70 },
+  { id: "e-hr-okta",      source: "team-hr",        target: "t-okta",    label: "uses", active: true, strength: 0.70 },
+
+  // Team-specific additions that were missing
+  { id: "e-sweng-aws",    source: "team-sw-eng",   target: "t-aws",     label: "uses", active: true, strength: 0.90 },
+  { id: "e-robeng-dd",    source: "team-robotics",  target: "t-datadog", label: "uses", active: true, strength: 0.75 },
+  { id: "e-cs-hubspot",   source: "team-cs",        target: "t-hubspot", label: "uses", active: true, strength: 0.80 },
+  { id: "e-mktg-apollo",  source: "team-marketing", target: "t-apollo",  label: "uses", active: true, strength: 0.65 },
+
   // Person → Team ("leads")
   { id: "e-priya-sweng",   source: "p-priya",   target: "team-sw-eng",   label: "leads", active: true, strength: 1.0 },
   { id: "e-james-rob",     source: "p-james",   target: "team-robotics", label: "leads", active: true, strength: 1.0 },
