@@ -8,6 +8,8 @@ servers:
   - url: /api
     description: Base API path
 tags:
+  - name: demos
+    description: Product demo catalogue
   - name: bundles
     description: Startup stack bundles
   - name: health
@@ -364,6 +366,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductInsight"
+
+  /demos:
+    get:
+      operationId: listDemos
+      tags: [demos]
+      summary: List product demos with optional filters
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [recorded, live, interactive]
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of demos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductDemo"
+
+  /demos/{id}:
+    get:
+      operationId: getDemo
+      tags: [demos]
+      summary: Get a single demo by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product demo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDemo"
 
   /bundles:
     get:
@@ -1058,6 +1106,103 @@ components:
         - renewalDate
         - usersCount
         - usageLevel
+
+    DemoChapter:
+      type: object
+      properties:
+        time:
+          type: string
+        title:
+          type: string
+      required: [time, title]
+
+    DemoSlot:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+      required: [id, label]
+
+    DemoPresenter:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+      required: [name, title]
+
+    ProductDemo:
+      type: object
+      properties:
+        id:
+          type: string
+        productSlug:
+          type: string
+        productName:
+          type: string
+        tagline:
+          type: string
+        category:
+          type: string
+        logoUrl:
+          type: string
+        color:
+          type: string
+        demoType:
+          type: string
+          enum: [recorded, live, interactive]
+        durationMin:
+          type: integer
+        views:
+          type: integer
+        rating:
+          type: number
+        presenter:
+          oneOf:
+            - $ref: "#/components/schemas/DemoPresenter"
+            - type: "null"
+        availableSlots:
+          type: array
+          items:
+            $ref: "#/components/schemas/DemoSlot"
+        pricingBand:
+          type: string
+        startingPrice:
+          type: number
+        trialAvailable:
+          type: boolean
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/DemoChapter"
+        highlights:
+          type: array
+          items:
+            type: string
+        buyable:
+          type: boolean
+      required:
+        - id
+        - productSlug
+        - productName
+        - tagline
+        - category
+        - logoUrl
+        - color
+        - demoType
+        - durationMin
+        - views
+        - rating
+        - availableSlots
+        - pricingBand
+        - startingPrice
+        - trialAvailable
+        - chapters
+        - highlights
+        - buyable
 
     BundleTool:
       type: object

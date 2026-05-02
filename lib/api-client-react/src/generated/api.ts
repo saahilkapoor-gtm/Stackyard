@@ -29,11 +29,13 @@ import type {
   LearningModuleDetail,
   LearningProgress,
   LearningRecommendation,
+  ListDemosParams,
   ListLearningModulesParams,
   ListProductsParams,
   McpConnection,
   McpToggleRequest,
   Product,
+  ProductDemo,
   ProductDetail,
   ProductInsight,
   SaveLearningProfileRequest,
@@ -1628,6 +1630,177 @@ export function useGetProductInsight<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetProductInsightQueryOptions(slug, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List product demos with optional filters
+ */
+export const getListDemosUrl = (params?: ListDemosParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/demos?${stringifiedParams}`
+    : `/api/demos`;
+};
+
+export const listDemos = async (
+  params?: ListDemosParams,
+  options?: RequestInit,
+): Promise<ProductDemo[]> => {
+  return customFetch<ProductDemo[]>(getListDemosUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListDemosQueryKey = (params?: ListDemosParams) => {
+  return [`/api/demos`, ...(params ? [params] : [])] as const;
+};
+
+export const getListDemosQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDemos>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDemosParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDemos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListDemosQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listDemos>>> = ({
+    signal,
+  }) => listDemos(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDemos>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListDemosQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDemos>>
+>;
+export type ListDemosQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List product demos with optional filters
+ */
+
+export function useListDemos<
+  TData = Awaited<ReturnType<typeof listDemos>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListDemosParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listDemos>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListDemosQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a single demo by ID
+ */
+export const getGetDemoUrl = (id: string) => {
+  return `/api/demos/${id}`;
+};
+
+export const getDemo = async (
+  id: string,
+  options?: RequestInit,
+): Promise<ProductDemo> => {
+  return customFetch<ProductDemo>(getGetDemoUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDemoQueryKey = (id: string) => {
+  return [`/api/demos/${id}`] as const;
+};
+
+export const getGetDemoQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDemo>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getDemo>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDemoQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getDemo>>> = ({
+    signal,
+  }) => getDemo(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getDemo>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetDemoQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDemo>>
+>;
+export type GetDemoQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get a single demo by ID
+ */
+
+export function useGetDemo<
+  TData = Awaited<ReturnType<typeof getDemo>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getDemo>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDemoQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

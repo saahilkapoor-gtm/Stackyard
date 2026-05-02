@@ -304,6 +304,52 @@ export interface CompanySettings {
   nextRenewal?: string;
 }
 
+export interface DemoChapter {
+  time: string;
+  title: string;
+}
+
+export interface DemoSlot {
+  id: string;
+  label: string;
+}
+
+export interface DemoPresenter {
+  name: string;
+  title: string;
+}
+
+export type ProductDemoDemoType =
+  (typeof ProductDemoDemoType)[keyof typeof ProductDemoDemoType];
+
+export const ProductDemoDemoType = {
+  recorded: "recorded",
+  live: "live",
+  interactive: "interactive",
+} as const;
+
+export interface ProductDemo {
+  id: string;
+  productSlug: string;
+  productName: string;
+  tagline: string;
+  category: string;
+  logoUrl: string;
+  color: string;
+  demoType: ProductDemoDemoType;
+  durationMin: number;
+  views: number;
+  rating: number;
+  presenter?: DemoPresenter | null;
+  availableSlots: DemoSlot[];
+  pricingBand: string;
+  startingPrice: number;
+  trialAvailable: boolean;
+  chapters: DemoChapter[];
+  highlights: string[];
+  buyable: boolean;
+}
+
 export interface BundleTool {
   name: string;
   category: string;
@@ -357,3 +403,16 @@ export type ListLearningModulesParams = {
 export type DeleteCustomModule200 = {
   success: boolean;
 };
+
+export type ListDemosParams = {
+  type?: ListDemosType;
+  category?: string;
+};
+
+export type ListDemosType = (typeof ListDemosType)[keyof typeof ListDemosType];
+
+export const ListDemosType = {
+  recorded: "recorded",
+  live: "live",
+  interactive: "interactive",
+} as const;

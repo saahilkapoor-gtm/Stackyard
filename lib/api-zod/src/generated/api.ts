@@ -486,6 +486,102 @@ export const GetProductInsightResponse = zod.object({
 });
 
 /**
+ * @summary List product demos with optional filters
+ */
+export const ListDemosQueryParams = zod.object({
+  type: zod.enum(["recorded", "live", "interactive"]).optional(),
+  category: zod.coerce.string().optional(),
+});
+
+export const ListDemosResponseItem = zod.object({
+  id: zod.string(),
+  productSlug: zod.string(),
+  productName: zod.string(),
+  tagline: zod.string(),
+  category: zod.string(),
+  logoUrl: zod.string(),
+  color: zod.string(),
+  demoType: zod.enum(["recorded", "live", "interactive"]),
+  durationMin: zod.number(),
+  views: zod.number(),
+  rating: zod.number(),
+  presenter: zod
+    .union([
+      zod.object({
+        name: zod.string(),
+        title: zod.string(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  availableSlots: zod.array(
+    zod.object({
+      id: zod.string(),
+      label: zod.string(),
+    }),
+  ),
+  pricingBand: zod.string(),
+  startingPrice: zod.number(),
+  trialAvailable: zod.boolean(),
+  chapters: zod.array(
+    zod.object({
+      time: zod.string(),
+      title: zod.string(),
+    }),
+  ),
+  highlights: zod.array(zod.string()),
+  buyable: zod.boolean(),
+});
+export const ListDemosResponse = zod.array(ListDemosResponseItem);
+
+/**
+ * @summary Get a single demo by ID
+ */
+export const GetDemoParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetDemoResponse = zod.object({
+  id: zod.string(),
+  productSlug: zod.string(),
+  productName: zod.string(),
+  tagline: zod.string(),
+  category: zod.string(),
+  logoUrl: zod.string(),
+  color: zod.string(),
+  demoType: zod.enum(["recorded", "live", "interactive"]),
+  durationMin: zod.number(),
+  views: zod.number(),
+  rating: zod.number(),
+  presenter: zod
+    .union([
+      zod.object({
+        name: zod.string(),
+        title: zod.string(),
+      }),
+      zod.null(),
+    ])
+    .optional(),
+  availableSlots: zod.array(
+    zod.object({
+      id: zod.string(),
+      label: zod.string(),
+    }),
+  ),
+  pricingBand: zod.string(),
+  startingPrice: zod.number(),
+  trialAvailable: zod.boolean(),
+  chapters: zod.array(
+    zod.object({
+      time: zod.string(),
+      title: zod.string(),
+    }),
+  ),
+  highlights: zod.array(zod.string()),
+  buyable: zod.boolean(),
+});
+
+/**
  * @summary List all startup stack bundles
  */
 export const ListBundlesResponseItem = zod.object({

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Compass, Network, GraduationCap, Sparkles, Settings, LayoutGrid, Layers, Rocket } from "lucide-react";
+import { Compass, Network, GraduationCap, Sparkles, Settings, LayoutGrid, Layers, Rocket, PlayCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
@@ -11,6 +11,7 @@ export function Sidebar() {
     { href: "/stack", label: "My Stack", icon: Layers },
     { href: "/brain", label: "Brain", icon: Network },
     { href: "/learn", label: "Learn", icon: GraduationCap },
+    { href: "/demos", label: "Demos", icon: PlayCircle },
     { href: "/bundles", label: "Starter Stacks", icon: Rocket },
     { href: "/scout", label: "Scout", icon: Sparkles },
   ];
