@@ -45,6 +45,308 @@ interface SelectedNode {
   connections: string[];
 }
 
+// ─── Workflow data ────────────────────────────────────────────────────────────
+
+const TOOL_LABELS: Record<string, string> = {
+  github: "GitHub", datadog: "Datadog", aws: "AWS", sentry: "Sentry",
+  linear: "Linear", slack: "Slack", greenhouse: "Greenhouse", rippling: "Rippling",
+  okta: "Okta", notion: "Notion", hubspot: "HubSpot", gong: "Gong",
+  brex: "Brex", intercom: "Intercom", loom: "Loom", stripe: "Stripe",
+  netsuite: "NetSuite",
+};
+
+const TOOL_COLORS: Record<string, string> = {
+  github: "#6e40c9", datadog: "#632ca6", aws: "#FF9900", sentry: "#F55138",
+  linear: "#5E6AD2", slack: "#4A154B", greenhouse: "#24a148", rippling: "#F76808",
+  okta: "#007DC1", notion: "#000000", hubspot: "#FF7A59", gong: "#6C47FF",
+  brex: "#7B5EA7", intercom: "#1F8DED", loom: "#625DF5", stripe: "#635BFF",
+  netsuite: "#DC1928",
+};
+
+interface WorkflowDef {
+  id: string;
+  label: string;
+  group: string;
+  owner: string;
+  frequency: string;
+  tools: string[];
+  description: string;
+  steps: Array<{ tool: string; action: string }>;
+}
+
+const WORKFLOW_DETAILS: WorkflowDef[] = [
+  {
+    id: "w-deploy",
+    label: "CI/CD Pipeline",
+    group: "engineering",
+    owner: "James Koh",
+    frequency: "100× / day",
+    tools: ["github", "aws", "datadog"],
+    description: "Automated build, test and deploy pipeline for all production services.",
+    steps: [
+      { tool: "github", action: "PR merged → trigger build" },
+      { tool: "aws",    action: "Deploy container to ECS" },
+      { tool: "datadog",action: "Monitor deployment health" },
+    ],
+  },
+  {
+    id: "w-incident",
+    label: "Incident Response",
+    group: "engineering",
+    owner: "James Koh",
+    frequency: "As needed",
+    tools: ["datadog", "sentry", "slack", "linear"],
+    description: "End-to-end alerting and resolution flow for production incidents.",
+    steps: [
+      { tool: "datadog", action: "Threshold alert fires" },
+      { tool: "sentry",  action: "Error context attached" },
+      { tool: "slack",   action: "On-call notified via #incidents" },
+      { tool: "linear",  action: "Incident issue created & tracked" },
+    ],
+  },
+  {
+    id: "w-sprint",
+    label: "Sprint Cycle",
+    group: "engineering",
+    owner: "Priya Singh",
+    frequency: "Biweekly",
+    tools: ["linear", "github", "slack", "notion"],
+    description: "Two-week sprint from planning to retrospective across all eng teams.",
+    steps: [
+      { tool: "linear",  action: "Sprint scope locked in Linear" },
+      { tool: "github",  action: "PRs reviewed & merged" },
+      { tool: "slack",   action: "Daily standups posted" },
+      { tool: "notion",  action: "Retro doc written" },
+    ],
+  },
+  {
+    id: "w-hiring",
+    label: "Hiring Pipeline",
+    group: "hr",
+    owner: "Dana Cho",
+    frequency: "Continuous",
+    tools: ["greenhouse", "rippling", "slack", "notion"],
+    description: "Full-cycle recruiting from job post to offer acceptance.",
+    steps: [
+      { tool: "greenhouse", action: "JD posted & candidates sourced" },
+      { tool: "slack",      action: "Interview panel coordinated" },
+      { tool: "greenhouse", action: "Offer sent & signed" },
+      { tool: "rippling",   action: "New hire provisioned" },
+    ],
+  },
+  {
+    id: "w-onboarding",
+    label: "Employee Onboarding",
+    group: "ops",
+    owner: "Dana Cho",
+    frequency: "Weekly",
+    tools: ["rippling", "okta", "slack", "notion"],
+    description: "Day-one setup and first-week experience for every new Ardent hire.",
+    steps: [
+      { tool: "rippling", action: "Payroll & benefits enrolled" },
+      { tool: "okta",     action: "SSO & app access provisioned" },
+      { tool: "slack",    action: "Added to team channels" },
+      { tool: "notion",   action: "Onboarding wiki assigned" },
+    ],
+  },
+  {
+    id: "w-deal-desk",
+    label: "Deal Desk",
+    group: "sales",
+    owner: "Nina Okafor",
+    frequency: "Daily",
+    tools: ["hubspot", "gong", "slack", "brex"],
+    description: "Quote-to-close workflow for new and expansion deals.",
+    steps: [
+      { tool: "gong",    action: "Call reviewed for objections" },
+      { tool: "hubspot", action: "Deal stage advanced" },
+      { tool: "slack",   action: "Leadership approves discount" },
+      { tool: "brex",    action: "Contract expense logged" },
+    ],
+  },
+  {
+    id: "w-cust-onboard",
+    label: "Customer Onboarding",
+    group: "cs",
+    owner: "Rachel Wu",
+    frequency: "Weekly",
+    tools: ["intercom", "hubspot", "notion", "loom"],
+    description: "Structured onboarding journey from contract-close to product adoption.",
+    steps: [
+      { tool: "hubspot",  action: "Account marked Closed-Won" },
+      { tool: "intercom", action: "Welcome sequence triggered" },
+      { tool: "loom",     action: "Setup walkthrough video sent" },
+      { tool: "notion",   action: "Success plan shared" },
+    ],
+  },
+  {
+    id: "w-billing",
+    label: "Billing Reconciliation",
+    group: "finance",
+    owner: "Leon Marsh",
+    frequency: "Monthly",
+    tools: ["stripe", "netsuite", "brex"],
+    description: "Month-end close: revenue recognition, expense matching, and ledger sync.",
+    steps: [
+      { tool: "stripe",   action: "Revenue pulled from Stripe" },
+      { tool: "brex",     action: "Expenses exported" },
+      { tool: "netsuite", action: "Ledger reconciled & closed" },
+    ],
+  },
+];
+
+// ─── Workflows view ───────────────────────────────────────────────────────────
+
+function WorkflowsView() {
+  const [selected, setSelected] = useState<WorkflowDef | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+
+  const displayed = filter ? WORKFLOW_DETAILS.filter((w) => w.group === filter) : WORKFLOW_DETAILS;
+  const groups = [...new Set(WORKFLOW_DETAILS.map((w) => w.group))];
+
+  return (
+    <div className="flex h-full overflow-hidden bg-[#070b14]">
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-6 space-y-5">
+          {/* Header + filter */}
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Company Workflows</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">How tools connect across every team process</p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {groups.map((g) => {
+                const dc = DEPT_CONFIG[g];
+                const active = filter === g;
+                return (
+                  <button
+                    key={g}
+                    onClick={() => setFilter(active ? null : g)}
+                    className="text-[10px] px-2.5 py-1 rounded-full border transition-all font-medium"
+                    style={{
+                      color: active ? "#fff" : dc?.color ?? "#7C5CFF",
+                      backgroundColor: active ? (dc?.color ?? "#7C5CFF") : (dc?.color ?? "#7C5CFF") + "15",
+                      borderColor: active ? (dc?.color ?? "#7C5CFF") : (dc?.color ?? "#7C5CFF") + "40",
+                    }}
+                  >
+                    {DEPT_FULL[g] ?? g}
+                  </button>
+                );
+              })}
+              {filter && (
+                <button
+                  onClick={() => setFilter(null)}
+                  className="text-[10px] px-2.5 py-1 rounded-full border border-border/40 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Cards grid */}
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {displayed.map((wf) => {
+              const dc = DEPT_CONFIG[wf.group];
+              const isSelected = selected?.id === wf.id;
+              return (
+                <button
+                  key={wf.id}
+                  onClick={() => setSelected(isSelected ? null : wf)}
+                  className={[
+                    "text-left rounded-xl border p-4 transition-all hover:border-border group",
+                    isSelected
+                      ? "border-primary/40 bg-primary/5"
+                      : "border-border/50 bg-card/60 hover:bg-card/80",
+                  ].join(" ")}
+                >
+                  {/* Header row */}
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ background: (dc?.color ?? "#F59E0B") + "22" }}
+                      >
+                        <GitBranch className="w-4 h-4" style={{ color: dc?.color ?? "#F59E0B" }} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{wf.label}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span
+                            className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full"
+                            style={{ background: (dc?.color ?? "#F59E0B") + "20", color: dc?.color ?? "#F59E0B" }}
+                          >
+                            {DEPT_FULL[wf.group] ?? wf.group}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Clock className="w-3 h-3 text-muted-foreground" />
+                      <span className="text-[10px] text-muted-foreground">{wf.frequency}</span>
+                    </div>
+                  </div>
+
+                  {/* Description */}
+                  <p className="text-xs text-muted-foreground mb-3 leading-relaxed">{wf.description}</p>
+
+                  {/* Tool flow */}
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {wf.tools.map((t, i) => (
+                      <span key={t} className="flex items-center gap-1">
+                        <span
+                          className="text-[10px] font-medium px-2 py-0.5 rounded-full border"
+                          style={{
+                            color: TOOL_COLORS[t] ?? "#7C5CFF",
+                            borderColor: (TOOL_COLORS[t] ?? "#7C5CFF") + "40",
+                            background: (TOOL_COLORS[t] ?? "#7C5CFF") + "15",
+                          }}
+                        >
+                          {TOOL_LABELS[t] ?? t}
+                        </span>
+                        {i < wf.tools.length - 1 && (
+                          <ArrowRight className="w-2.5 h-2.5 text-muted-foreground/40 shrink-0" />
+                        )}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Expanded steps */}
+                  {isSelected && (
+                    <div className="mt-4 pt-3 border-t border-border/40 space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">Steps</p>
+                      {wf.steps.map((step, i) => (
+                        <div key={i} className="flex items-start gap-2.5">
+                          <div
+                            className="w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-bold text-white shrink-0 mt-0.5"
+                            style={{ background: TOOL_COLORS[step.tool] ?? "#7C5CFF" }}
+                          >
+                            {i + 1}
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-medium" style={{ color: TOOL_COLORS[step.tool] ?? "#7C5CFF" }}>
+                              {TOOL_LABELS[step.tool] ?? step.tool}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground leading-snug">{step.action}</p>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-border/30">
+                        <User className="w-3 h-3 text-muted-foreground" />
+                        <span className="text-[10px] text-muted-foreground">Owned by <span className="text-foreground font-medium">{wf.owner}</span></span>
+                      </div>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Org chart types ──────────────────────────────────────────────────────────
 
 interface OrgPerson {
@@ -437,7 +739,7 @@ export default function Brain() {
   const { data: graphData, isLoading } = useGetBrainGraph();
   const { data: suggestions } = useGetBrainSuggestions();
 
-  const [view, setView] = useState<"graph" | "org">("graph");
+  const [view, setView] = useState<"graph" | "org" | "workflows">("graph");
   const [search, setSearch] = useState("");
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
