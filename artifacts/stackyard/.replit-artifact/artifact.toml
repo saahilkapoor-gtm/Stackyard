@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Stackyard"
+version = "1.0.0"
+id = "artifacts/stackyard"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24462
+
+[services.development]
+run = "pnpm --filter @workspace/stackyard run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/stackyard", "run", "build" ]
+publicDir = "artifacts/stackyard/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24462"
+BASE_PATH = "/"

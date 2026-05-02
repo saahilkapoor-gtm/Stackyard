@@ -1,0 +1,91 @@
+import { Router } from "express";
+import type { Request, Response } from "express";
+
+const router = Router();
+
+const MODULES = [
+  { id: "m1", toolSlug: "linear", toolName: "Linear", moduleSlug: "getting-started", title: "Getting Started with Linear", description: "Learn how Ardent Robotics uses Linear for sprint planning, issue triage, and roadmap communication.", duration: "18 min", progress: 100, completed: true, chaptersCount: 4, difficulty: "beginner" },
+  { id: "m2", toolSlug: "linear", toolName: "Linear", moduleSlug: "advanced-workflows", title: "Advanced Linear Workflows", description: "Automation rules, project milestones, and integrating with GitHub for seamless engineering cycles.", duration: "32 min", progress: 45, completed: false, chaptersCount: 6, difficulty: "intermediate" },
+  { id: "m3", toolSlug: "github", toolName: "GitHub", moduleSlug: "pr-workflow", title: "Pull Request Best Practices", description: "Ardent's internal PR process — from branch naming to review assignments and merge strategy.", duration: "24 min", progress: 80, completed: false, chaptersCount: 5, difficulty: "intermediate" },
+  { id: "m4", toolSlug: "figma", toolName: "Figma", moduleSlug: "design-system", title: "Using the Ardent Design System", description: "How to navigate, fork, and contribute to the Ardent component library in Figma.", duration: "41 min", progress: 0, completed: false, chaptersCount: 7, difficulty: "beginner" },
+  { id: "m5", toolSlug: "notion", toolName: "Notion", moduleSlug: "ops-wiki", title: "Navigating the Ops Wiki", description: "Find anything — runbooks, playbooks, and company policies — in under 30 seconds.", duration: "14 min", progress: 100, completed: true, chaptersCount: 3, difficulty: "beginner" },
+  { id: "m6", toolSlug: "hubspot", toolName: "HubSpot", moduleSlug: "pipeline-management", title: "HubSpot Pipeline Management", description: "How the sales team structures deals, automates follow-ups, and forecasts revenue in HubSpot.", duration: "28 min", progress: 20, completed: false, chaptersCount: 5, difficulty: "intermediate" },
+  { id: "m7", toolSlug: "datadog", toolName: "Datadog", moduleSlug: "monitoring-101", title: "Datadog Monitoring 101", description: "Setting up dashboards, configuring alerts, and reading APM traces at Ardent scale.", duration: "35 min", progress: 60, completed: false, chaptersCount: 6, difficulty: "intermediate" },
+  { id: "m8", toolSlug: "stripe", toolName: "Stripe", moduleSlug: "billing-overview", title: "Stripe Billing Architecture", description: "How Ardent's subscription model maps to Stripe — plans, webhooks, and the payment lifecycle.", duration: "22 min", progress: 0, completed: false, chaptersCount: 4, difficulty: "advanced" },
+];
+
+const MODULE_DETAILS: Record<string, object> = {
+  "linear/getting-started": {
+    chapters: [
+      { id: "c1", title: "What is Linear and why we use it", duration: "4 min", timestamp: 0, completed: true },
+      { id: "c2", title: "Creating and triaging issues", duration: "6 min", timestamp: 240, completed: true },
+      { id: "c3", title: "Sprint cycles and planning", duration: "5 min", timestamp: 600, completed: true },
+      { id: "c4", title: "Integrating with GitHub", duration: "3 min", timestamp: 900, completed: true },
+    ],
+    transcript: "Welcome to Linear at Ardent Robotics. In this module, you'll learn how our engineering team uses Linear as the single source of truth for all technical work. Linear was chosen over Jira for its speed, keyboard-first design, and native GitHub integration...",
+    quizQuestions: [
+      { id: "q1", question: "What is the default sprint length at Ardent Robotics?", options: ["1 week", "2 weeks", "3 weeks", "1 month"], correctIndex: 1 },
+      { id: "q2", question: "Which label should you use for customer-reported bugs?", options: ["bug", "customer-bug", "external", "priority-1"], correctIndex: 1 },
+      { id: "q3", question: "How do you link a Linear issue to a GitHub PR?", options: ["Manually in Linear", "Add issue ID in PR title", "Use the GitHub app", "Both B and C work"], correctIndex: 3 },
+    ],
+  },
+  "linear/advanced-workflows": {
+    chapters: [
+      { id: "c1", title: "Automation rules and templates", duration: "7 min", timestamp: 0, completed: true },
+      { id: "c2", title: "Project milestones and dependencies", duration: "6 min", timestamp: 420, completed: true },
+      { id: "c3", title: "Custom views and filters", duration: "5 min", timestamp: 780, completed: false },
+      { id: "c4", title: "Velocity tracking and metrics", duration: "6 min", timestamp: 1080, completed: false },
+      { id: "c5", title: "API access and webhooks", duration: "4 min", timestamp: 1440, completed: false },
+      { id: "c6", title: "Advanced GitHub integration", duration: "4 min", timestamp: 1680, completed: false },
+    ],
+    transcript: "Welcome back. In this advanced module, we dive into the automation layer that makes Linear genuinely powerful at scale. Ardent's engineering team has built a set of automation rules that handle 60% of routine issue management without any manual intervention...",
+    quizQuestions: [
+      { id: "q1", question: "Which trigger starts the deployment automation in Linear?", options: ["Issue created", "PR merged", "Status changed to Done", "Branch created"], correctIndex: 1 },
+    ],
+  },
+};
+
+router.get("/learning/modules", (req: Request, res: Response) => {
+  const toolSlug = typeof req.query["toolSlug"] === "string" ? req.query["toolSlug"] : undefined;
+  let results = [...MODULES];
+  if (toolSlug) results = results.filter((m) => m.toolSlug === toolSlug);
+  res.json(results);
+});
+
+router.get("/learning/modules/:toolSlug/:moduleSlug", (req: Request, res: Response) => {
+  const { toolSlug, moduleSlug } = req.params;
+  const module = MODULES.find((m) => m.toolSlug === toolSlug && m.moduleSlug === moduleSlug);
+  if (!module) return res.status(404).json({ error: "Module not found" });
+
+  const detail = MODULE_DETAILS[`${toolSlug}/${moduleSlug}`] || {
+    chapters: [
+      { id: "c1", title: "Introduction", duration: "5 min", timestamp: 0, completed: false },
+      { id: "c2", title: "Core concepts", duration: "8 min", timestamp: 300, completed: false },
+      { id: "c3", title: "Hands-on practice", duration: "10 min", timestamp: 780, completed: false },
+    ],
+    transcript: `Welcome to ${module.title}. This module covers everything you need to know to use this tool effectively as part of the Ardent Robotics team.`,
+    quizQuestions: [
+      { id: "q1", question: "What is the primary use case for this tool at Ardent?", options: ["Team collaboration", "Customer communication", "Internal automation", "All of the above"], correctIndex: 3 },
+    ],
+  };
+
+  return res.json({ ...module, ...detail });
+});
+
+router.get("/learning/progress", (_req: Request, res: Response) => {
+  res.json({
+    totalModules: MODULES.length,
+    completedModules: MODULES.filter((m) => m.completed).length,
+    inProgressModules: MODULES.filter((m) => m.progress > 0 && !m.completed).length,
+    totalHours: 3.6,
+    completedHours: 1.1,
+    badges: ["Linear Certified", "Notion Pro"],
+    recentActivity: [
+      { id: "a1", description: "Completed Linear: Getting Started", timestamp: "2026-04-30T14:23:00Z", toolName: "Linear" },
+      { id: "a2", description: "Completed Notion: Ops Wiki", timestamp: "2026-04-28T09:11:00Z", toolName: "Notion" },
+      { id: "a3", description: "Started Datadog: Monitoring 101", timestamp: "2026-05-01T11:00:00Z", toolName: "Datadog" },
+    ],
+  });
+});
+
+export default router;

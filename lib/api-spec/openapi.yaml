@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Stackyard API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: products
+    description: Marketplace products
+  - name: brain
+    description: Company brain graph nodes
+  - name: learning
+    description: Learning modules
+  - name: scout
+    description: Scout AI agent
+  - name: settings
+    description: Company settings
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +34,245 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /products:
+    get:
+      operationId: listProducts
+      tags: [products]
+      summary: List all marketplace products
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: filter
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /products/featured:
+    get:
+      operationId: getFeaturedProducts
+      tags: [products]
+      summary: Get featured products for the homepage
+      responses:
+        "200":
+          description: Featured products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /products/categories:
+    get:
+      operationId: listCategories
+      tags: [products]
+      summary: List all product categories with counts
+      responses:
+        "200":
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /products/{slug}:
+    get:
+      operationId: getProduct
+      tags: [products]
+      summary: Get product by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "404":
+          description: Not found
+
+  /brain/graph:
+    get:
+      operationId: getBrainGraph
+      tags: [brain]
+      summary: Get the full company brain graph (nodes + edges)
+      responses:
+        "200":
+          description: Graph data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrainGraph"
+
+  /brain/nodes/{id}:
+    get:
+      operationId: getBrainNode
+      tags: [brain]
+      summary: Get a specific brain node detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Node detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrainNodeDetail"
+        "404":
+          description: Not found
+
+  /brain/suggestions:
+    get:
+      operationId: getBrainSuggestions
+      tags: [brain]
+      summary: Get marketplace suggestions based on graph gaps
+      responses:
+        "200":
+          description: Suggested products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /learning/modules:
+    get:
+      operationId: listLearningModules
+      tags: [learning]
+      summary: List all learning modules
+      parameters:
+        - name: toolSlug
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Learning modules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningModule"
+
+  /learning/modules/{toolSlug}/{moduleSlug}:
+    get:
+      operationId: getLearningModule
+      tags: [learning]
+      summary: Get a specific learning module
+      parameters:
+        - name: toolSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: moduleSlug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Learning module detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningModuleDetail"
+        "404":
+          description: Not found
+
+  /learning/progress:
+    get:
+      operationId: getLearningProgress
+      tags: [learning]
+      summary: Get user learning progress summary
+      responses:
+        "200":
+          description: Progress summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningProgress"
+
+  /scout/chat:
+    post:
+      operationId: scoutChat
+      tags: [scout]
+      summary: Send a message to Scout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScoutChatRequest"
+      responses:
+        "200":
+          description: Scout response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScoutReply"
+
+  /scout/product-insight/{slug}:
+    get:
+      operationId: getProductInsight
+      tags: [scout]
+      summary: Get Scout's personalized insight for a product
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product insight
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductInsight"
+
+  /settings/company:
+    get:
+      operationId: getCompanySettings
+      tags: [settings]
+      summary: Get company profile and stack
+      responses:
+        "200":
+          description: Company settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySettings"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +283,460 @@ components:
       required:
         - status
 
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        tagline:
+          type: string
+        category:
+          type: string
+        logoUrl:
+          type: string
+        pricingBand:
+          type: string
+        integrationCount:
+          type: integer
+        trialAvailable:
+          type: boolean
+        aiNative:
+          type: boolean
+        soc2:
+          type: boolean
+        rating:
+          type: number
+        reviewCount:
+          type: integer
+        whyForYouBadge:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - slug
+        - name
+        - tagline
+        - category
+        - pricingBand
+        - integrationCount
+        - trialAvailable
+        - aiNative
+        - soc2
+        - rating
+        - reviewCount
+
+    ProductDetail:
+      allOf:
+        - $ref: "#/components/schemas/Product"
+        - type: object
+          properties:
+            description:
+              type: string
+            features:
+              type: array
+              items:
+                type: string
+            integrations:
+              type: array
+              items:
+                type: string
+            usedByCompanies:
+              type: array
+              items:
+                type: string
+            pricing:
+              type: array
+              items:
+                $ref: "#/components/schemas/PricingTier"
+            demoUrl:
+              type: string
+            vendorName:
+              type: string
+            vendorWebsite:
+              type: string
+          required:
+            - description
+            - features
+            - integrations
+
+    PricingTier:
+      type: object
+      properties:
+        name:
+          type: string
+        price:
+          type: string
+        period:
+          type: string
+        features:
+          type: array
+          items:
+            type: string
+        highlighted:
+          type: boolean
+      required:
+        - name
+        - price
+        - period
+        - features
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+        count:
+          type: integer
+        description:
+          type: string
+      required:
+        - id
+        - name
+        - count
+
+    BrainGraph:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrainNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrainEdge"
+      required:
+        - nodes
+        - edges
+
+    BrainNode:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [tool, team, person, workflow, document, project]
+        logoUrl:
+          type: string
+        x:
+          type: number
+        y:
+          type: number
+        group:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+      required:
+        - id
+        - label
+        - type
+        - group
+
+    BrainEdge:
+      type: object
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        label:
+          type: string
+        active:
+          type: boolean
+        strength:
+          type: number
+      required:
+        - id
+        - source
+        - target
+        - active
+
+    BrainNodeDetail:
+      allOf:
+        - $ref: "#/components/schemas/BrainNode"
+        - type: object
+          properties:
+            owner:
+              type: string
+            users:
+              type: array
+              items:
+                type: string
+            recentActivity:
+              type: array
+              items:
+                type: string
+            relatedModules:
+              type: array
+              items:
+                type: string
+            connectedNodes:
+              type: array
+              items:
+                type: string
+            launchUrl:
+              type: string
+            description:
+              type: string
+
+    LearningModule:
+      type: object
+      properties:
+        id:
+          type: string
+        toolSlug:
+          type: string
+        toolName:
+          type: string
+        moduleSlug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        duration:
+          type: string
+        progress:
+          type: number
+        completed:
+          type: boolean
+        chaptersCount:
+          type: integer
+        difficulty:
+          type: string
+          enum: [beginner, intermediate, advanced]
+      required:
+        - id
+        - toolSlug
+        - toolName
+        - moduleSlug
+        - title
+        - description
+        - duration
+        - progress
+        - completed
+        - chaptersCount
+        - difficulty
+
+    LearningModuleDetail:
+      allOf:
+        - $ref: "#/components/schemas/LearningModule"
+        - type: object
+          properties:
+            chapters:
+              type: array
+              items:
+                $ref: "#/components/schemas/Chapter"
+            transcript:
+              type: string
+            quizQuestions:
+              type: array
+              items:
+                $ref: "#/components/schemas/QuizQuestion"
+          required:
+            - chapters
+
+    Chapter:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration:
+          type: string
+        timestamp:
+          type: number
+        completed:
+          type: boolean
+      required:
+        - id
+        - title
+        - duration
+        - timestamp
+        - completed
+
+    QuizQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        correctIndex:
+          type: integer
+      required:
+        - id
+        - question
+        - options
+        - correctIndex
+
+    LearningProgress:
+      type: object
+      properties:
+        totalModules:
+          type: integer
+        completedModules:
+          type: integer
+        inProgressModules:
+          type: integer
+        totalHours:
+          type: number
+        completedHours:
+          type: number
+        badges:
+          type: array
+          items:
+            type: string
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
+      required:
+        - totalModules
+        - completedModules
+        - inProgressModules
+        - totalHours
+        - completedHours
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        timestamp:
+          type: string
+        toolName:
+          type: string
+      required:
+        - id
+        - description
+        - timestamp
+
+    ScoutChatRequest:
+      type: object
+      properties:
+        message:
+          type: string
+        context:
+          type: string
+      required:
+        - message
+
+    ScoutReply:
+      type: object
+      properties:
+        reply:
+          type: string
+        suggestedProducts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+      required:
+        - reply
+
+    ProductInsight:
+      type: object
+      properties:
+        productSlug:
+          type: string
+        whatItDoesForYou:
+          type: string
+        whatItIntegratesWith:
+          type: string
+        whatItReplaces:
+          type: string
+        fitScore:
+          type: integer
+      required:
+        - productSlug
+        - whatItDoesForYou
+        - whatItIntegratesWith
+        - whatItReplaces
+        - fitScore
+
+    CompanySettings:
+      type: object
+      properties:
+        name:
+          type: string
+        industry:
+          type: string
+        size:
+          type: string
+        currentStack:
+          type: array
+          items:
+            $ref: "#/components/schemas/StackTool"
+        teamStructure:
+          type: array
+          items:
+            type: string
+        recentGoals:
+          type: array
+          items:
+            type: string
+        totalSpend:
+          type: string
+        nextRenewal:
+          type: string
+      required:
+        - name
+        - industry
+        - size
+        - currentStack
+
+    StackTool:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        owner:
+          type: string
+        monthlyCost:
+          type: number
+        renewalDate:
+          type: string
+        usersCount:
+          type: integer
+        usageLevel:
+          type: string
+          enum: [low, medium, high]
+        logoUrl:
+          type: string
+      required:
+        - id
+        - name
+        - category
+        - owner
+        - monthlyCost
+        - renewalDate
+        - usersCount
+        - usageLevel
