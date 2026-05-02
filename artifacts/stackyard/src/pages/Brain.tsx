@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useGetBrainGraph, useGetBrainSuggestions } from "@workspace/api-client-react";
-import { useLocation } from "wouter";
 import { Link } from "wouter";
 import {
   forceSimulation,
@@ -11,16 +10,16 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force";
-import { Sparkles, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import { Sparkles, X, Users, Wrench, GitBranch, FileText, Folder, ZoomIn, ZoomOut, Maximize2, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { motion, AnimatePresence } from "framer-motion";
 
 interface GraphNode extends SimulationNodeDatum {
   id: string;
   label: string;
   type: string;
-  logoUrl?: string;
   group: string;
   metadata?: Record<string, unknown>;
 }
@@ -32,26 +31,55 @@ interface GraphEdge extends SimulationLinkDatum<GraphNode> {
   strength?: number;
 }
 
-const NODE_COLORS: Record<string, string> = {
-  tool: "#7C5CFF",
-  team: "#3B82F6",
-  person: "#10B981",
-  workflow: "#F59E0B",
-  document: "#EC4899",
-  project: "#06B6D4",
+interface SelectedNode {
+  id: string;
+  label: string;
+  type: string;
+  group: string;
+  metadata?: Record<string, unknown>;
+  connections: string[];
+}
+
+// Node visual config — bigger so they're easy to tap
+const NODE_CONFIG: Record<string, { color: string; bg: string; radius: number; borderColor: string }> = {
+  tool:     { color: "#7C5CFF", bg: "#7C5CFF22", radius: 20, borderColor: "#7C5CFF" },
+  team:     { color: "#3B82F6", bg: "#3B82F622", radius: 16, borderColor: "#3B82F6" },
+  person:   { color: "#10B981", bg: "#10B98122", radius: 13, borderColor: "#10B981" },
+  workflow: { color: "#F59E0B", bg: "#F59E0B22", radius: 14, borderColor: "#F59E0B" },
+  document: { color: "#EC4899", bg: "#EC489922", radius: 13, borderColor: "#EC4899" },
+  project:  { color: "#06B6D4", bg: "#06B6D422", radius: 14, borderColor: "#06B6D4" },
 };
+
+const TYPE_LABELS: Record<string, string> = {
+  tool: "Tool", team: "Team", person: "Person",
+  workflow: "Workflow", document: "Document", project: "Project",
+};
+
+const TYPE_ICONS: Record<string, React.ReactNode> = {
+  tool:     <Wrench className="w-3.5 h-3.5" />,
+  team:     <Users className="w-3.5 h-3.5" />,
+  person:   <Users className="w-3.5 h-3.5" />,
+  workflow: <GitBranch className="w-3.5 h-3.5" />,
+  document: <FileText className="w-3.5 h-3.5" />,
+  project:  <Folder className="w-3.5 h-3.5" />,
+};
+
+// Draw initials inside a node on canvas
+function getInitials(label: string): string {
+  const words = label.split(" ");
+  if (words.length === 1) return label.slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
 
 export default function Brain() {
   const { data: graphData, isLoading } = useGetBrainGraph();
   const { data: suggestions } = useGetBrainSuggestions();
-  const [, setLocation] = useLocation();
-  const [activeFilters, setActiveFilters] = useState<string[]>(["tool", "team", "workflow", "person", "document", "project"]);
+
   const [search, setSearch] = useState("");
-  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
+  const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,13 +87,42 @@ export default function Brain() {
   const edgesRef = useRef<GraphEdge[]>([]);
   const simRef = useRef<ReturnType<typeof forceSimulation<GraphNode>> | null>(null);
   const animFrameRef = useRef<number>(0);
-  const particleOffsetRef = useRef(0);
+  const particleRef = useRef(0);
 
-  const toggleFilter = (type: string) => {
-    setActiveFilters((prev) =>
-      prev.includes(type) ? prev.filter((f) => f !== type) : [...prev, type]
-    );
-  };
+  // Drag state — use refs so canvas callbacks don't get stale closures
+  const dragRef = useRef({ active: false, startX: 0, startY: 0, moved: false, offsetX: 0, offsetY: 0 });
+
+  const zoomRef = useRef(zoom);
+  const offsetRef = useRef(offset);
+  const hoveredRef = useRef<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+
+  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useEffect(() => { offsetRef.current = offset; }, [offset]);
+  useEffect(() => { hoveredRef.current = hoveredNodeId; }, [hoveredNodeId]);
+
+  const getNodeAt = useCallback((clientX: number, clientY: number): GraphNode | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (clientX - rect.left - canvas.width / 2 - offsetRef.current.x) / zoomRef.current;
+    const my = (clientY - rect.top - canvas.height / 2 - offsetRef.current.y) / zoomRef.current;
+    // Find closest node within hit radius
+    let best: GraphNode | null = null;
+    let bestDist = Infinity;
+    for (const n of nodesRef.current) {
+      if (n.x == null || n.y == null) continue;
+      const dx = n.x - mx, dy = n.y - my;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const cfg = NODE_CONFIG[n.type] || NODE_CONFIG.tool;
+      // Generous hit area: visual radius + 8px padding
+      if (dist < cfg.radius + 8 && dist < bestDist) {
+        best = n;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }, []);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -77,127 +134,155 @@ export default function Brain() {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Background gradient
-    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-    grad.addColorStop(0, "#0d1120");
-    grad.addColorStop(1, "#050810");
-    ctx.fillStyle = grad;
+    // Dark background
+    ctx.fillStyle = "#070b14";
     ctx.fillRect(0, 0, w, h);
 
+    // Subtle grid
+    ctx.strokeStyle = "rgba(255,255,255,0.03)";
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    for (let x = 0; x < w; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
     ctx.save();
-    ctx.translate(offset.x + w / 2, offset.y + h / 2);
-    ctx.scale(zoom, zoom);
+    ctx.translate(w / 2 + offsetRef.current.x, h / 2 + offsetRef.current.y);
+    ctx.scale(zoomRef.current, zoomRef.current);
 
     const nodes = nodesRef.current;
     const edges = edgesRef.current;
+    const hovered = hoveredRef.current;
+    const selectedId = selectedIdRef.current;
 
-    // Build neighbor set for hover highlight
+    // Neighbor highlight sets
     const neighborIds = new Set<string>();
-    if (hoveredNode) {
+    const focusId = selectedId || hovered;
+    if (focusId) {
       edges.forEach((e) => {
-        const src = typeof e.source === "object" ? (e.source as GraphNode).id : (e.source as string);
-        const tgt = typeof e.target === "object" ? (e.target as GraphNode).id : (e.target as string);
-        if (src === hoveredNode) neighborIds.add(tgt);
-        if (tgt === hoveredNode) neighborIds.add(src);
+        const src = typeof e.source === "object" ? (e.source as GraphNode).id : e.source as string;
+        const tgt = typeof e.target === "object" ? (e.target as GraphNode).id : e.target as string;
+        if (src === focusId) neighborIds.add(tgt);
+        if (tgt === focusId) neighborIds.add(src);
       });
     }
 
-    particleOffsetRef.current = (particleOffsetRef.current + 0.003) % 1;
+    particleRef.current = (particleRef.current + 0.004) % 1;
 
-    // Draw edges
+    // ─── Edges ───────────────────────────────────────────────
     edges.forEach((e) => {
-      const src = typeof e.source === "object" ? (e.source as GraphNode) : nodes.find((n) => n.id === e.source);
-      const tgt = typeof e.target === "object" ? (e.target as GraphNode) : nodes.find((n) => n.id === e.target);
-      if (!src || !tgt || src.x == null || src.y == null || tgt.x == null || tgt.y == null) return;
+      const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
+      const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
+      if (!src || !tgt || src.x == null || tgt.x == null) return;
 
-      const isHighlighted = hoveredNode
-        ? (src.id === hoveredNode || tgt.id === hoveredNode)
+      const isConnected = focusId
+        ? (src.id === focusId || tgt.id === focusId)
         : true;
 
-      const alpha = hoveredNode ? (isHighlighted ? 0.7 : 0.05) : (e.active ? 0.4 : 0.15);
+      const alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.35 : 0.12);
 
       ctx.beginPath();
       ctx.moveTo(src.x!, src.y!);
       ctx.lineTo(tgt.x!, tgt.y!);
       ctx.strokeStyle = e.active
         ? `rgba(124, 92, 255, ${alpha})`
-        : `rgba(139, 149, 168, ${alpha})`;
-      ctx.lineWidth = e.active ? 1.5 : 0.8;
+        : `rgba(100, 110, 135, ${alpha})`;
+      ctx.lineWidth = (isConnected && e.active) ? 2 : 1;
       ctx.stroke();
 
-      // Animated particle on active edges
-      if (e.active && isHighlighted) {
-        const t = particleOffsetRef.current;
+      // Edge label on connected active edges
+      if (isConnected && e.label && e.active && alpha > 0.3) {
+        const mx2 = (src.x! + tgt.x!) / 2;
+        const my2 = (src.y! + tgt.y!) / 2;
+        ctx.font = "8px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(180,180,200,${alpha * 0.8})`;
+        ctx.fillText(e.label, mx2, my2 - 4);
+      }
+
+      // Moving particle on active connected edges
+      if (e.active && isConnected && alpha > 0.3) {
+        const t = particleRef.current;
         const px = src.x! + (tgt.x! - src.x!) * t;
         const py = src.y! + (tgt.y! - src.y!) * t;
         ctx.beginPath();
-        ctx.arc(px, py, 2, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(124, 92, 255, 0.9)";
-        ctx.shadowColor = "rgba(124, 92, 255, 1)";
-        ctx.shadowBlur = 6;
+        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(124, 92, 255, 0.95)";
+        ctx.shadowColor = "#7C5CFF";
+        ctx.shadowBlur = 8;
         ctx.fill();
         ctx.shadowBlur = 0;
       }
     });
 
-    // Draw nodes
+    // ─── Nodes ───────────────────────────────────────────────
     nodes.forEach((node) => {
       if (node.x == null || node.y == null) return;
-      const color = NODE_COLORS[node.type] || "#7C5CFF";
-      const isHovered = node.id === hoveredNode;
+      const cfg = NODE_CONFIG[node.type] || NODE_CONFIG.tool;
+      const isHovered = node.id === hovered;
+      const isSelected = node.id === selectedId;
       const isNeighbor = neighborIds.has(node.id);
-      const isDimmed = hoveredNode ? (!isHovered && !isNeighbor) : false;
+      const isFocused = isHovered || isSelected;
+      const isDimmed = focusId ? (!isFocused && !isNeighbor) : false;
 
-      const r = node.type === "tool" ? 7 : node.type === "team" ? 6 : node.type === "person" ? 4 : 5;
-      const alpha = isDimmed ? 0.15 : 1;
+      const alpha = isDimmed ? 0.18 : 1;
+      const r = cfg.radius;
 
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // Glow
-      if (isHovered || (node.type === "tool" && !isDimmed)) {
-        ctx.shadowColor = color;
-        ctx.shadowBlur = isHovered ? 20 : 8;
+      // Outer glow ring for selected
+      if (isSelected) {
+        ctx.beginPath();
+        ctx.arc(node.x!, node.y!, r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = alpha * 0.4;
+        ctx.stroke();
+        ctx.globalAlpha = alpha;
       }
 
-      ctx.fillStyle = color;
+      // Node fill circle
+      ctx.shadowColor = isFocused ? cfg.color : "transparent";
+      ctx.shadowBlur = isFocused ? 18 : 0;
+
       ctx.beginPath();
-
-      if (node.type === "tool" || node.type === "person") {
-        ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
-      } else if (node.type === "team") {
-        // Square
-        ctx.rect(node.x! - r, node.y! - r, r * 2, r * 2);
-      } else {
-        // Diamond for workflow/document/project
-        ctx.moveTo(node.x!, node.y! - r);
-        ctx.lineTo(node.x! + r, node.y!);
-        ctx.lineTo(node.x!, node.y! + r);
-        ctx.lineTo(node.x! - r, node.y!);
-        ctx.closePath();
-      }
+      ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
+      ctx.fillStyle = isFocused ? cfg.color + "55" : cfg.bg;
       ctx.fill();
+
+      // Border
+      ctx.beginPath();
+      ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
+      ctx.strokeStyle = isFocused ? cfg.color : cfg.color + "99";
+      ctx.lineWidth = isFocused ? 2.5 : 1.5;
+      ctx.stroke();
       ctx.shadowBlur = 0;
 
-      // Label
-      const showLabel = isHovered || isNeighbor || zoom > 1.8;
-      if (showLabel) {
-        const fontSize = Math.max(9, 11 / zoom);
-        ctx.font = `${fontSize}px Inter, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillStyle = isHovered ? "#E8ECF4" : "rgba(232,236,244,0.7)";
-        ctx.shadowColor = "rgba(0,0,0,0.8)";
-        ctx.shadowBlur = 4;
-        ctx.fillText(node.label, node.x!, node.y! + r + 3);
-        ctx.shadowBlur = 0;
-      }
+      // Initials text inside node
+      const initials = getInitials(node.label);
+      ctx.font = `bold ${Math.max(8, r * 0.6)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = isFocused ? "#fff" : cfg.color;
+      ctx.globalAlpha = alpha * (isFocused ? 1 : 0.9);
+      ctx.fillText(initials, node.x!, node.y!);
+
+      // Label below node — always visible
+      ctx.font = `${isFocused ? "bold " : ""}${Math.max(9, 11 / zoomRef.current)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = isFocused ? "#E8ECF4" : "rgba(200,210,230,0.85)";
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 5;
+      ctx.globalAlpha = alpha;
+      ctx.fillText(node.label, node.x!, node.y! + r + 4);
+      ctx.shadowBlur = 0;
 
       ctx.restore();
     });
 
     ctx.restore();
-  }, [hoveredNode, zoom, offset]);
+  }, []);
 
   // Resize canvas
   useEffect(() => {
@@ -207,50 +292,43 @@ export default function Brain() {
     const resize = () => {
       canvas.width = el.clientWidth;
       canvas.height = el.clientHeight;
-      draw();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [draw]);
+  }, []);
 
-  // Build simulation when data arrives
+  // Build simulation when data changes
   useEffect(() => {
     if (!graphData) return;
 
-    const filteredNodes: GraphNode[] = (graphData.nodes as GraphNode[]).filter(
-      (n) =>
-        activeFilters.includes(n.type) &&
-        (search === "" || n.label.toLowerCase().includes(search.toLowerCase()))
+    const filteredNodes: GraphNode[] = (graphData.nodes as GraphNode[]).filter((n) =>
+      search === "" || n.label.toLowerCase().includes(search.toLowerCase())
     );
-    const filteredNodeIds = new Set(filteredNodes.map((n) => n.id));
-
+    const filteredIds = new Set(filteredNodes.map((n) => n.id));
     const filteredEdges: GraphEdge[] = (graphData.edges as GraphEdge[])
       .filter((e) => {
-        const src = typeof e.source === "object" ? (e.source as GraphNode).id : (e.source as string);
-        const tgt = typeof e.target === "object" ? (e.target as GraphNode).id : (e.target as string);
-        return filteredNodeIds.has(src) && filteredNodeIds.has(tgt);
+        const src = typeof e.source === "object" ? (e.source as GraphNode).id : e.source as string;
+        const tgt = typeof e.target === "object" ? (e.target as GraphNode).id : e.target as string;
+        return filteredIds.has(src) && filteredIds.has(tgt);
       })
       .map((e) => ({ ...e }));
 
-    // Clone nodes to preserve simulation positions
     const nodes: GraphNode[] = filteredNodes.map((n) => ({ ...n }));
 
     if (simRef.current) simRef.current.stop();
+    cancelAnimationFrame(animFrameRef.current);
 
     const sim = forceSimulation<GraphNode>(nodes)
-      .force(
-        "link",
-        forceLink<GraphNode, GraphEdge>(filteredEdges)
-          .id((d) => d.id)
-          .distance(80)
-          .strength(0.5)
-      )
-      .force("charge", forceManyBody().strength(-200))
+      .force("link", forceLink<GraphNode, GraphEdge>(filteredEdges).id((d) => d.id).distance(100).strength(0.4))
+      .force("charge", forceManyBody().strength(-350))
       .force("center", forceCenter(0, 0))
-      .force("collide", forceCollide(20))
-      .alphaDecay(0.02);
+      .force("collide", forceCollide<GraphNode>((d) => {
+        const cfg = NODE_CONFIG[d.type] || NODE_CONFIG.tool;
+        return cfg.radius + 18;
+      }))
+      .alphaDecay(0.015);
 
     simRef.current = sim;
     nodesRef.current = nodes;
@@ -266,136 +344,117 @@ export default function Brain() {
       cancelAnimationFrame(animFrameRef.current);
       sim.stop();
     };
-  }, [graphData, activeFilters, search, draw]);
+  }, [graphData, search, draw]);
 
-  // Mouse interaction
-  const getNodeAtPoint = useCallback((clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const mx = (clientX - rect.left - canvas.width / 2 - offset.x) / zoom;
-    const my = (clientY - rect.top - canvas.height / 2 - offset.y) / zoom;
-    return nodesRef.current.find((n) => {
-      if (n.x == null || n.y == null) return false;
-      const dx = n.x - mx, dy = n.y - my;
-      return Math.sqrt(dx * dx + dy * dy) < 12;
-    }) || null;
-  }, [zoom, offset]);
-
+  // Canvas mouse handlers
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (isDragging) {
-      setOffset({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
+    const d = dragRef.current;
+    if (d.active) {
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true;
+      const newOffset = { x: d.offsetX + dx, y: d.offsetY + dy };
+      offsetRef.current = newOffset;
+      setOffset(newOffset);
       return;
     }
-    const node = getNodeAtPoint(e.clientX, e.clientY);
-    setHoveredNode(node?.id ?? null);
+    const node = getNodeAt(e.clientX, e.clientY);
+    const id = node?.id ?? null;
+    if (id !== hoveredRef.current) {
+      hoveredRef.current = id;
+      setHoveredNodeId(id);
+    }
     if (canvasRef.current) {
       canvasRef.current.style.cursor = node ? "pointer" : "grab";
     }
-  }, [isDragging, dragStart, getNodeAtPoint]);
+  }, [getNodeAt]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - offset.x, y: e.clientY - offset.y });
-  }, [offset]);
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      offsetX: offsetRef.current.x,
+      offsetY: offsetRef.current.y,
+    };
+    if (canvasRef.current) canvasRef.current.style.cursor = "grabbing";
+  }, []);
 
-  const handleMouseUp = useCallback(() => setIsDragging(false), []);
+  const handleMouseUp = useCallback(() => {
+    dragRef.current.active = false;
+    if (canvasRef.current) canvasRef.current.style.cursor = "grab";
+  }, []);
 
   const handleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const node = getNodeAtPoint(e.clientX, e.clientY);
-    if (node) {
-      setLocation(`/brain/${node.id}`);
+    // Only register as a click if the mouse barely moved (not a pan)
+    if (dragRef.current.moved) return;
+
+    const node = getNodeAt(e.clientX, e.clientY);
+    if (!node) {
+      selectedIdRef.current = null;
+      setSelectedNode(null);
+      return;
     }
-  }, [getNodeAtPoint, setLocation]);
+
+    // Build connection list
+    const connections = edgesRef.current
+      .map((edge) => {
+        const src = typeof edge.source === "object" ? (edge.source as GraphNode).id : edge.source as string;
+        const tgt = typeof edge.target === "object" ? (edge.target as GraphNode).id : edge.target as string;
+        if (src === node.id) return tgt;
+        if (tgt === node.id) return src;
+        return null;
+      })
+      .filter(Boolean) as string[];
+
+    const connectedLabels = [...new Set(connections)].map(
+      (id) => nodesRef.current.find((n) => n.id === id)?.label ?? id
+    );
+
+    selectedIdRef.current = node.id;
+    setSelectedNode({
+      id: node.id,
+      label: node.label,
+      type: node.type,
+      group: node.group,
+      metadata: node.metadata,
+      connections: connectedLabels,
+    });
+  }, [getNodeAt]);
 
   const handleWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    setZoom((z) => Math.min(4, Math.max(0.3, z * (e.deltaY > 0 ? 0.9 : 1.1))));
+    const newZoom = Math.min(3, Math.max(0.3, zoomRef.current * (e.deltaY > 0 ? 0.9 : 1.1)));
+    zoomRef.current = newZoom;
+    setZoom(newZoom);
   }, []);
 
-  const NODE_TYPE_FILTERS = [
-    { type: "tool", label: "Tools", color: "bg-[#7C5CFF]", borderColor: "border-[#7C5CFF]/30", shape: "rounded-full" },
-    { type: "team", label: "Teams", color: "bg-[#3B82F6]", borderColor: "border-[#3B82F6]/30", shape: "rounded-sm" },
-    { type: "workflow", label: "Workflows", color: "bg-[#F59E0B]", borderColor: "border-[#F59E0B]/30", shape: "rotate-45" },
-    { type: "person", label: "People", color: "bg-[#10B981]", borderColor: "border-[#10B981]/30", shape: "rounded-full" },
-  ];
+  const resetView = () => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+    zoomRef.current = 1;
+    offsetRef.current = { x: 0, y: 0 };
+  };
+
+  const closePanel = () => {
+    selectedIdRef.current = null;
+    setSelectedNode(null);
+  };
 
   return (
-    <div className="flex flex-col h-full bg-[#050810] relative overflow-hidden" data-testid="brain-page">
-      {/* Controls overlay */}
-      <div className="absolute top-0 left-0 right-0 p-6 flex items-start justify-between z-10 pointer-events-none">
-        <div className="pointer-events-auto space-y-4">
-          <div className="bg-card/80 backdrop-blur-xl border border-border/60 p-4 rounded-xl shadow-2xl w-76">
-            <h1 className="text-xl font-bold font-display text-foreground mb-0.5">Company Brain</h1>
-            <p className="text-xs text-muted-foreground mb-4">Ardent Robotics Knowledge Graph</p>
-            <Input
-              placeholder="Search nodes..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="mb-4 h-8 text-sm bg-background/70 border-border/50"
-              data-testid="brain-search"
-            />
-            <div className="space-y-2">
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Node Types</p>
-              <div className="flex flex-wrap gap-1.5">
-                {NODE_TYPE_FILTERS.map((f) => (
-                  <Badge
-                    key={f.type}
-                    variant="outline"
-                    className={`cursor-pointer text-xs ${f.borderColor} transition-colors ${
-                      activeFilters.includes(f.type) ? "opacity-100" : "opacity-40"
-                    }`}
-                    onClick={() => toggleFilter(f.type)}
-                    data-testid={`filter-${f.type}`}
-                  >
-                    <span className={`w-2 h-2 ${f.color} ${f.shape} mr-1.5 inline-block`} />
-                    {f.label}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Scout suggestions */}
-        {suggestions && suggestions.length > 0 && (
-          <div className="pointer-events-auto bg-card/80 backdrop-blur-xl border border-accent/30 p-4 rounded-xl shadow-[0_0_30px_rgba(94,234,212,0.08)] w-72">
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="w-4 h-4 text-accent" />
-              <h3 className="text-sm font-semibold text-accent font-display">Scout Suggestions</h3>
-            </div>
-            <p className="text-xs text-muted-foreground mb-3">Gaps detected in your stack graph.</p>
-            <div className="space-y-2">
-              {suggestions.slice(0, 3).map((p) => (
-                <Link key={p.id} href={`/product/${p.slug}`}>
-                  <div className="bg-background/40 hover:bg-accent/10 border border-border hover:border-accent/30 p-2 rounded-lg cursor-pointer transition-colors flex items-center gap-2" data-testid={`suggestion-${p.slug}`}>
-                    {p.logoUrl ? (
-                      <img src={p.logoUrl} alt={p.name} className="w-6 h-6 rounded object-contain" />
-                    ) : (
-                      <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary">{p.name[0]}</div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">{p.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{p.whyForYouBadge || p.category}</p>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Canvas */}
-      <div ref={containerRef} className="absolute inset-0">
+    <div className="flex h-full bg-[#070b14] relative overflow-hidden">
+      {/* Canvas container */}
+      <div ref={containerRef} className="flex-1 relative">
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="absolute inset-0 flex items-center justify-center z-10">
             <div className="text-center space-y-3">
               <div className="w-12 h-12 rounded-full border-2 border-primary/30 border-t-primary animate-spin mx-auto" />
               <p className="text-sm text-muted-foreground">Loading company brain...</p>
             </div>
           </div>
         )}
+
         <canvas
           ref={canvasRef}
           className="absolute inset-0"
@@ -405,47 +464,223 @@ export default function Brain() {
           onMouseLeave={handleMouseUp}
           onClick={handleClick}
           onWheel={handleWheel}
-          data-testid="brain-canvas"
         />
+
+        {/* Top bar overlay */}
+        <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none z-10">
+          {/* Left: title + search */}
+          <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-border/50 rounded-xl p-4 shadow-xl w-72 space-y-3">
+            <div>
+              <h1 className="text-base font-bold font-display text-foreground">Company Brain</h1>
+              <p className="text-[11px] text-muted-foreground">Click any node to explore it</p>
+            </div>
+            <div className="relative">
+              <Input
+                placeholder="Search tools, teams, people..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-8 text-sm bg-background/70 border-border/50 pr-8"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {/* Legend */}
+            <div className="grid grid-cols-2 gap-1">
+              {Object.entries(NODE_CONFIG).map(([type, cfg]) => (
+                <div key={type} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cfg.color, opacity: 0.8 }} />
+                  {TYPE_LABELS[type]}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Scout suggestions */}
+          {suggestions && suggestions.length > 0 && (
+            <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-accent/25 rounded-xl p-4 shadow-xl w-64 space-y-2">
+              <div className="flex items-center gap-1.5 mb-1">
+                <Sparkles className="w-3.5 h-3.5 text-accent" />
+                <p className="text-xs font-semibold text-accent">Stack Gaps</p>
+              </div>
+              {suggestions.slice(0, 3).map((p) => (
+                <Link key={p.id} href={`/product/${p.slug}`}>
+                  <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-accent/10 border border-transparent hover:border-accent/20 transition-colors cursor-pointer">
+                    <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                      {p.name[0]}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">{p.name}</p>
+                      <p className="text-[9px] text-muted-foreground truncate">{p.whyForYouBadge || p.category}</p>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Zoom controls */}
+        <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-1.5">
+          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={() => { const z = Math.min(3, zoomRef.current * 1.25); zoomRef.current = z; setZoom(z); }}>
+            <ZoomIn className="w-3.5 h-3.5" />
+          </Button>
+          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={() => { const z = Math.max(0.3, zoomRef.current * 0.8); zoomRef.current = z; setZoom(z); }}>
+            <ZoomOut className="w-3.5 h-3.5" />
+          </Button>
+          <Button variant="outline" size="icon" className="w-8 h-8 bg-background/80 backdrop-blur-md border-border/50 text-foreground hover:bg-muted" onClick={resetView}>
+            <Maximize2 className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+
+        {/* Bottom hint */}
+        {!selectedNode && (
+          <div className="absolute bottom-4 left-4 z-10">
+            <p className="text-[11px] text-muted-foreground/60 font-mono">
+              {nodesRef.current.length} nodes · scroll to zoom · drag to pan
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Zoom controls */}
-      <div className="absolute bottom-6 right-6 z-10 flex gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          className="bg-card/80 backdrop-blur-md border-border/60 text-foreground hover:bg-muted"
-          onClick={() => setZoom((z) => Math.min(4, z * 1.2))}
-          data-testid="zoom-in"
-        >
-          <ZoomIn className="w-4 h-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="bg-card/80 backdrop-blur-md border-border/60 text-foreground hover:bg-muted"
-          onClick={() => setZoom((z) => Math.max(0.3, z * 0.8))}
-          data-testid="zoom-out"
-        >
-          <ZoomOut className="w-4 h-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="bg-card/80 backdrop-blur-md border-border/60 text-foreground hover:bg-muted"
-          onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }); }}
-          data-testid="zoom-reset"
-        >
-          <Maximize2 className="w-4 h-4" />
-        </Button>
-      </div>
+      {/* ─── Node Detail Side Panel ─────────────────────────── */}
+      <AnimatePresence>
+        {selectedNode && (
+          <motion.div
+            initial={{ x: 340, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 340, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 32 }}
+            className="w-80 bg-background/95 backdrop-blur-xl border-l border-border/60 flex flex-col z-20 shadow-2xl"
+          >
+            {/* Panel header */}
+            <div className="flex items-start justify-between p-5 border-b border-border/50">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-11 h-11 rounded-xl flex items-center justify-center text-sm font-bold"
+                  style={{
+                    backgroundColor: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color + "22",
+                    color: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color,
+                    border: `1.5px solid ${(NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color}55`,
+                  }}
+                >
+                  {getInitials(selectedNode.label)}
+                </div>
+                <div>
+                  <h2 className="font-bold text-foreground font-display leading-tight">{selectedNode.label}</h2>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span style={{ color: (NODE_CONFIG[selectedNode.type] || NODE_CONFIG.tool).color }}>
+                      {TYPE_ICONS[selectedNode.type]}
+                    </span>
+                    <span className="text-xs text-muted-foreground capitalize">{TYPE_LABELS[selectedNode.type]}</span>
+                    <span className="text-muted-foreground/40">·</span>
+                    <span className="text-xs text-muted-foreground capitalize">{selectedNode.group}</span>
+                  </div>
+                </div>
+              </div>
+              <button onClick={closePanel} className="text-muted-foreground hover:text-foreground transition-colors mt-0.5">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-      {/* Node count */}
-      <div className="absolute bottom-6 left-6 z-10">
-        <p className="text-xs text-muted-foreground font-mono">
-          {nodesRef.current.length} nodes · {edgesRef.current.length} edges · scroll to zoom · drag to pan · click to explore
-        </p>
-      </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Metadata fields */}
+              {selectedNode.metadata && Object.keys(selectedNode.metadata).length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Details</p>
+                  <div className="bg-card/50 border border-border/50 rounded-xl overflow-hidden">
+                    {Object.entries(selectedNode.metadata).map(([key, val], i, arr) => {
+                      if (Array.isArray(val)) return null;
+                      const formatted = String(val);
+                      return (
+                        <div key={key} className={`flex items-center justify-between px-4 py-2.5 text-sm ${i < arr.length - 1 ? "border-b border-border/30" : ""}`}>
+                          <span className="text-muted-foreground capitalize">{key.replace(/_/g, " ")}</span>
+                          <span className="font-medium text-foreground text-right ml-4 truncate max-w-[140px]">{formatted}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Connections */}
+              {selectedNode.connections.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                    Connected to ({selectedNode.connections.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedNode.connections.map((label) => {
+                      const node = nodesRef.current.find((n) => n.label === label);
+                      const cfg = NODE_CONFIG[node?.type || "tool"] || NODE_CONFIG.tool;
+                      return (
+                        <button
+                          key={label}
+                          onClick={() => {
+                            if (!node) return;
+                            const connIds = edgesRef.current.map((edge) => {
+                              const src = typeof edge.source === "object" ? (edge.source as GraphNode).id : edge.source as string;
+                              const tgt = typeof edge.target === "object" ? (edge.target as GraphNode).id : edge.target as string;
+                              if (src === node.id) return tgt;
+                              if (tgt === node.id) return src;
+                              return null;
+                            }).filter(Boolean) as string[];
+                            const connLabels = [...new Set(connIds)].map((id) => nodesRef.current.find((n) => n.id === id)?.label ?? id);
+                            selectedIdRef.current = node.id;
+                            setSelectedNode({ id: node.id, label: node.label, type: node.type, group: node.group, metadata: node.metadata, connections: connLabels });
+                          }}
+                          className="text-xs px-2.5 py-1 rounded-full border transition-colors hover:opacity-80"
+                          style={{
+                            color: cfg.color,
+                            borderColor: cfg.color + "44",
+                            backgroundColor: cfg.color + "11",
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Go to detail page if it's a tool */}
+              {selectedNode.type === "tool" && (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Actions</p>
+                  <div className="space-y-2">
+                    <Link href={`/product/${selectedNode.label.toLowerCase().replace(/\s+/g, "-")}`}>
+                      <Button variant="outline" className="w-full justify-start gap-2 h-9 text-sm" onClick={closePanel}>
+                        <Info className="w-3.5 h-3.5" />
+                        View in Marketplace
+                      </Button>
+                    </Link>
+                    <Link href={`/learn?tool=${selectedNode.label}`}>
+                      <Button variant="outline" className="w-full justify-start gap-2 h-9 text-sm" onClick={closePanel}>
+                        <GitBranch className="w-3.5 h-3.5" />
+                        Find Learning Modules
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              )}
+
+              {/* Tip */}
+              <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 flex gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Click any connection pill above to jump to that node in the graph.
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
