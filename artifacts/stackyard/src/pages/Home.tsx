@@ -43,12 +43,12 @@ export default function Home() {
           </div>
 
           <h1 className="text-4xl lg:text-5xl font-bold text-foreground tracking-tight leading-[1.1] mb-4">
-            Your company's software,<br />
-            <span className="text-primary">all in one place.</span>
+            Your entire stack,<br />
+            <span className="text-primary">in one place.</span>
           </h1>
 
           <p className="text-base text-muted-foreground leading-relaxed mb-8 max-w-lg">
-            Discover tools, manage your stack, and understand how everything connects — built for the way Ardent Robotics works.
+            Every tool Ardent Robotics uses — discoverable, connected, and explained. Know what you have, what it costs, and how to use it.
           </p>
 
           <div className="flex items-center gap-3">

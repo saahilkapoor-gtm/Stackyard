@@ -30,7 +30,10 @@ export function Sidebar() {
               <rect x="8" y="8" width="5" height="5" rx="1" fill="white" />
             </svg>
           </div>
-          <span className="font-semibold text-[15px] text-foreground tracking-tight">Stackyard</span>
+          <div>
+            <span className="font-semibold text-[15px] text-foreground tracking-tight leading-none block">Stackyard</span>
+            <span className="text-[9px] text-muted-foreground tracking-wide leading-none mt-0.5 block">Your entire stack</span>
+          </div>
         </Link>
       </div>
 
