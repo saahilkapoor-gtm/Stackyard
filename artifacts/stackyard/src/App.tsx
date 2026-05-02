@@ -1,8 +1,8 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import NotFound from "@/pages/not-found";
 import { AppLayout } from "@/components/layout/AppLayout";
 
@@ -21,10 +21,25 @@ import Demos from "@/pages/Demos";
 
 const queryClient = new QueryClient();
 
-function Router() {
+const pageVariants = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } },
+  exit:    { opacity: 0, y: -4, transition: { duration: 0.15, ease: [0.32, 0.72, 0, 1] } },
+};
+
+function AnimatedRoutes() {
+  const [location] = useLocation();
+
   return (
-    <AppLayout>
-      <AnimatePresence mode="wait">
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={location}
+        variants={pageVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        className="flex flex-col h-full"
+      >
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/marketplace" component={Marketplace} />
@@ -41,7 +56,15 @@ function Router() {
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
         </Switch>
-      </AnimatePresence>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+function Router() {
+  return (
+    <AppLayout>
+      <AnimatedRoutes />
     </AppLayout>
   );
 }
