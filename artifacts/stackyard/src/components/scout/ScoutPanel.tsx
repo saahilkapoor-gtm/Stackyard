@@ -29,11 +29,10 @@ export function ScoutPanel({ insights, onClose, className = "", embedded = false
       id: "greeting",
       role: "scout",
       text: "Hey — I'm Scout. I've already read up on Ardent Robotics. What are we figuring out today?",
-    }
+    },
   ]);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
-
   const scoutChat = useScoutChat();
 
   useEffect(() => {
@@ -45,131 +44,154 @@ export function ScoutPanel({ insights, onClose, className = "", embedded = false
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
-
     const userMsg: Message = { id: Date.now().toString(), role: "user", text: input };
-    setMessages(prev => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setInput("");
-
     scoutChat.mutate(
       { data: { message: input } },
       {
         onSuccess: (data) => {
-          setMessages(prev => [
+          setMessages((prev) => [
             ...prev,
-            { id: Date.now().toString(), role: "scout", text: data.reply, products: data.suggestedProducts }
+            { id: Date.now().toString(), role: "scout", text: data.reply, products: data.suggestedProducts },
           ]);
-        }
+        },
       }
     );
   };
 
   return (
-    <div className={`flex flex-col bg-card/80 backdrop-blur-xl border-l border-border h-full ${className}`}>
-      <div className="flex items-center justify-between p-4 border-b border-border">
+    <div className={`flex flex-col h-full ${className}`}>
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border/60 bg-card/30 backdrop-blur-sm shrink-0">
         <div className="flex items-center gap-3">
           <motion.div
-            animate={{ scale: [0.97, 1.03, 0.97] }}
+            animate={{ scale: [0.95, 1.05, 0.95] }}
             transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-            className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center border border-accent/50 shadow-[0_0_15px_rgba(94,234,212,0.3)]"
+            className="w-8 h-8 rounded-full bg-accent/15 flex items-center justify-center border border-accent/35 shadow-[0_0_12px_rgba(94,234,212,0.25)]"
           >
             <Sparkles className="w-4 h-4 text-accent" />
           </motion.div>
           <div>
-            <h3 className="font-semibold text-sm text-foreground">Scout</h3>
-            <p className="text-xs text-accent">AI Agent</p>
+            <h3 className="font-semibold text-sm text-foreground leading-tight">Scout</h3>
+            <p className="text-[10px] text-accent leading-tight">AI Agent</p>
           </div>
         </div>
         {!embedded && onClose && (
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full">
-            <X className="w-4 h-4" />
+          <Button variant="ghost" size="icon" onClick={onClose} className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground">
+            <X className="w-3.5 h-3.5" />
           </Button>
         )}
       </div>
 
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-        {insights && (
-          <div className="mb-6 space-y-4">
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">What it does for Ardent</h4>
-              <p className="text-sm text-foreground">{insights.whatItDoesForYou}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Integration</h4>
-              <p className="text-sm text-foreground">{insights.whatItIntegratesWith}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Replaces</h4>
-              <p className="text-sm text-foreground">{insights.whatItReplaces}</p>
-            </div>
-            <div className="bg-card/50 border border-accent/30 rounded-lg p-4 flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-accent uppercase tracking-wider">Ardent Fit Score</h4>
-              <span className="text-lg font-mono font-bold text-accent">{insights.fitScore}/100</span>
-            </div>
-          </div>
-        )}
-
-        <div className="space-y-6">
-          <AnimatePresence initial={false}>
-            {messages.map((msg) => (
-              <motion.div
-                key={msg.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
-                    msg.role === "user"
-                      ? "bg-primary text-primary-foreground rounded-br-none"
-                      : "bg-card border border-border text-foreground rounded-bl-none"
-                  }`}
-                >
-                  {msg.role === "scout" && msg.id !== "greeting" ? (
-                    <ScoutTextReveal text={msg.text} />
-                  ) : (
-                    msg.text
-                  )}
+      {/* Insights */}
+      <ScrollArea className="flex-1" ref={scrollRef}>
+        <div className="p-4 space-y-3">
+          {insights && (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-2 mb-5">
+              {[
+                { label: "What it does for Ardent", content: insights.whatItDoesForYou },
+                { label: "Integration", content: insights.whatItIntegratesWith },
+                { label: "Replaces", content: insights.whatItReplaces },
+              ].map((item) => (
+                <div key={item.label} className="bg-card/60 border border-border/50 rounded-xl p-4">
+                  <h4 className="text-[9px] font-semibold text-muted-foreground uppercase tracking-widest mb-1.5">{item.label}</h4>
+                  <p className="text-xs text-foreground/90 leading-relaxed">{item.content}</p>
                 </div>
-                
-                {msg.products && msg.products.length > 0 && (
-                  <div className="mt-3 flex flex-col gap-2 w-full max-w-[85%]">
-                    {msg.products.map(p => (
-                      <Link key={p.id} href={`/product/${p.slug}`}>
-                        <div className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card/50 hover:bg-card/80 hover:border-primary/50 transition-colors cursor-pointer group">
-                          {p.logoUrl ? (
-                            <img src={p.logoUrl} alt={p.name} className="w-8 h-8 rounded-md bg-white p-1" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-md bg-primary/20 flex items-center justify-center text-primary font-bold">{p.name[0]}</div>
-                          )}
-                          <div className="flex-1">
-                            <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
-                              {p.name} <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                            </h4>
-                            <p className="text-xs text-muted-foreground line-clamp-1">{p.tagline}</p>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-          {scoutChat.isPending && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-2 text-accent text-sm">
-              <Sparkles className="w-4 h-4 animate-spin" /> Scout is thinking...
+              ))}
+              <div className="bg-gradient-to-r from-accent/8 to-primary/8 border border-accent/25 rounded-xl p-4 flex items-center justify-between">
+                <div>
+                  <h4 className="text-[9px] font-semibold text-accent uppercase tracking-widest mb-0.5">Ardent Fit Score</h4>
+                  <p className="text-[10px] text-muted-foreground">Based on your stack & team</p>
+                </div>
+                <div className="text-right">
+                  <span className="text-2xl font-mono font-bold text-accent">{insights.fitScore}</span>
+                  <span className="text-sm text-accent/60 font-mono">/100</span>
+                </div>
+              </div>
             </motion.div>
           )}
+
+          {/* Messages */}
+          <div className="space-y-4">
+            <AnimatePresence initial={false}>
+              {messages.map((msg) => (
+                <motion.div
+                  key={msg.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                      msg.role === "user"
+                        ? "bg-primary text-primary-foreground rounded-br-sm shadow-[0_0_16px_rgba(124,92,255,0.3)]"
+                        : "bg-card/80 border border-border/60 text-foreground rounded-bl-sm"
+                    }`}
+                  >
+                    {msg.role === "scout" && msg.id !== "greeting" ? (
+                      <ScoutTextReveal text={msg.text} />
+                    ) : (
+                      msg.text
+                    )}
+                  </div>
+
+                  {msg.products && msg.products.length > 0 && (
+                    <div className="mt-2 flex flex-col gap-1.5 w-full max-w-[88%]">
+                      {msg.products.map((p) => (
+                        <Link key={p.id} href={`/product/${p.slug}`}>
+                          <div className="flex items-center gap-3 p-3 rounded-xl border border-border/50 bg-card/50 hover:bg-card/80 hover:border-primary/40 transition-all cursor-pointer group">
+                            {p.logoUrl ? (
+                              <img src={p.logoUrl} alt={p.name} className="w-7 h-7 rounded-lg bg-white/10 p-1 object-contain" />
+                            ) : (
+                              <div className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
+                                {p.name[0]}
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <h4 className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
+                                {p.name}
+                                <ExternalLink className="w-2.5 h-2.5 opacity-0 group-hover:opacity-60 transition-opacity" />
+                              </h4>
+                              <p className="text-[10px] text-muted-foreground truncate">{p.tagline}</p>
+                            </div>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+
+            {scoutChat.isPending && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="flex items-center gap-2 text-accent text-xs"
+              >
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </motion.div>
+                Scout is thinking...
+              </motion.div>
+            )}
+          </div>
         </div>
       </ScrollArea>
 
-      <form onSubmit={handleSubmit} className="p-4 border-t border-border bg-background/50">
+      {/* Input */}
+      <form onSubmit={handleSubmit} className="p-4 border-t border-border/60 bg-background/40 backdrop-blur-sm shrink-0">
         <div className="relative flex items-center">
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask Scout about tools..."
-            className="pr-12 bg-card border-border focus-visible:ring-accent"
+            className="pr-11 bg-card/60 border-border/60 focus-visible:ring-accent/50 text-sm h-10 rounded-xl"
             disabled={scoutChat.isPending}
             data-testid="input-scout-chat"
           />
@@ -177,11 +199,11 @@ export function ScoutPanel({ insights, onClose, className = "", embedded = false
             type="submit"
             size="icon"
             variant="ghost"
-            className="absolute right-1 h-8 w-8 text-muted-foreground hover:text-accent"
+            className="absolute right-1 h-8 w-8 text-muted-foreground hover:text-accent disabled:opacity-30 transition-colors"
             disabled={!input.trim() || scoutChat.isPending}
             data-testid="button-send-scout"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-3.5 h-3.5" />
           </Button>
         </div>
       </form>
