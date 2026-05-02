@@ -12,8 +12,8 @@ import {
 } from "d3-force";
 import {
   Sparkles, X, Users, Wrench, GitBranch, FileText, Folder,
-  Maximize2, Network, Building2, ChevronDown, ChevronRight,
-  ArrowRight, Clock, User, Zap, Radio, BookMarked,
+  Maximize2, Network, Building2, ChevronDown, ChevronRight, ChevronLeft,
+  ArrowRight, Clock, User, Zap, Radio, BookMarked, Eye, EyeOff,
 } from "lucide-react";
 import { BrainCapture } from "./BrainCapture";
 import { BrainKnowledge } from "./BrainKnowledge";
@@ -361,34 +361,42 @@ interface OrgPerson {
 }
 
 const ORG_TREE: OrgPerson = {
-  id: "p-sarah",
-  name: "Sarah Chen",
-  role: "CEO & Co-Founder",
-  dept: null,
-  headcount: 200,
+  id: "p-sarah", name: "Sarah Chen", role: "CEO & Co-Founder", dept: null, headcount: 200,
   reports: [
     {
       id: "p-tyler", name: "Tyler Banks", role: "COO", dept: "ops", headcount: 14,
       reports: [
-        { id: "p-leon",   name: "Leon Marsh",  role: "CFO",                 dept: "finance",  headcount: 9,  reports: [] },
-        { id: "p-dana",   name: "Dana Cho",    role: "Head of People Ops",  dept: "hr",       headcount: 8,  reports: [] },
-        { id: "p-rachel", name: "Rachel Wu",   role: "Head of CS",          dept: "cs",       headcount: 15, reports: [] },
+        { id: "p-leon",   name: "Leon Marsh",  role: "CFO",                dept: "finance",  headcount: 9,  reports: [] },
+        { id: "p-dana",   name: "Dana Cho",    role: "Head of People Ops", dept: "hr",       headcount: 8,  reports: [] },
+        { id: "p-rachel", name: "Rachel Wu",   role: "Head of CS",         dept: "cs",       headcount: 15, reports: [] },
       ],
     },
     {
       id: "p-priya", name: "Priya Singh", role: "VP Engineering", dept: "engineering", headcount: 75,
       reports: [
-        { id: "p-james", name: "James Koh", role: "Head of Platform", dept: "engineering", headcount: 33, reports: [] },
+        { id: "p-james",  name: "James Koh",      role: "Head of Platform",      dept: "engineering", headcount: 33, reports: [] },
+        { id: "p-sw-e1",  name: "Elena Martinez", role: "Eng Manager (Backend)", dept: "engineering", headcount: 13, reports: [] },
+        { id: "p-sw-e2",  name: "Kevin Patel",    role: "Eng Manager (Frontend)",dept: "engineering", headcount: 12, reports: [] },
+        { id: "p-sw-e3",  name: "Aisha Johnson",  role: "Eng Manager (Mobile)",  dept: "engineering", headcount: 11, reports: [] },
+        { id: "p-sw-e4",  name: "Raj Nakamura",   role: "Eng Manager (Infra)",   dept: "engineering", headcount: 11, reports: [] },
       ],
     },
-    { id: "p-alex",  name: "Alex Rivera",  role: "VP Product",      dept: "product",  headcount: 12, reports: [] },
+    { id: "p-alex", name: "Alex Rivera", role: "VP Product", dept: "product", headcount: 12, reports: [] },
     {
       id: "p-nina", name: "Nina Okafor", role: "VP Sales", dept: "sales", headcount: 43,
       reports: [
-        { id: "p-sam", name: "Sam Yuen", role: "Head of Marketing", dept: "marketing", headcount: 18, reports: [] },
+        { id: "p-sam",    name: "Sam Yuen",     role: "Head of Marketing",        dept: "marketing", headcount: 18, reports: [] },
+        { id: "p-sal-m1", name: "Tyler Hudson", role: "Sales Manager (West)",     dept: "sales",     headcount: 9,  reports: [] },
+        { id: "p-sal-m2", name: "Uma Krishnan", role: "Sales Manager (East)",     dept: "sales",     headcount: 8,  reports: [] },
+        { id: "p-sal-m3", name: "Victor Reyes", role: "Sales Manager (Central)",  dept: "sales",     headcount: 8,  reports: [] },
       ],
     },
-    { id: "p-mara",  name: "Mara Voss",    role: "Head of Design",  dept: "design",   headcount: 18, reports: [] },
+    {
+      id: "p-mara", name: "Mara Voss", role: "Head of Design", dept: "design", headcount: 18,
+      reports: [
+        { id: "p-des-l1", name: "Zara Ahmed", role: "Lead UX Designer", dept: "design", headcount: 9, reports: [] },
+      ],
+    },
   ],
 };
 
@@ -539,9 +547,11 @@ function OrgCard({
 
 // ─── Org chart view ───────────────────────────────────────────────────────────
 
-function OrgChartView() {
+function OrgChartView({ personNodes }: { personNodes: GraphNode[] }) {
   const [selected, setSelected] = useState<OrgPerson | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [dirSearch, setDirSearch] = useState("");
+  const [dirDept, setDirDept] = useState<string | null>(null);
 
   const positions = useMemo(() => {
     const map = new Map<string, Pos>();
@@ -556,7 +566,7 @@ function OrgChartView() {
   }, []);
 
   const totalW = subtreeWidth(ORG_TREE);
-  const totalH = CARD_H + LEVEL_H * 2 + CARD_H;
+  const totalH = CARD_H + LEVEL_H * 3 + CARD_H;
 
   const toggleCollapse = (id: string) => {
     setCollapsed((prev) => {
@@ -658,6 +668,83 @@ function OrgChartView() {
             })}
           </div>
         </div>
+
+        {/* ── All Members Directory ── */}
+        <div className="border-t border-border/20 px-8 py-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
+              All members · {personNodes.length}
+            </h3>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  placeholder="Search people..."
+                  value={dirSearch}
+                  onChange={(e) => setDirSearch(e.target.value)}
+                  className="h-7 pl-2.5 pr-7 text-[11px] bg-background/50 border border-border/50 rounded-md text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary/50 w-44"
+                />
+                {dirSearch && (
+                  <button onClick={() => setDirSearch("")} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Dept filter tabs */}
+          <div className="flex flex-wrap gap-1">
+            <button
+              onClick={() => setDirDept(null)}
+              className={["text-[10px] px-2.5 py-1 rounded-full border transition-all font-medium",
+                !dirDept ? "bg-primary text-white border-primary" : "border-border/40 text-muted-foreground hover:text-foreground"].join(" ")}
+            >
+              All
+            </button>
+            {Object.entries(DEPT_CONFIG).map(([key, cfg]) => {
+              const count = personNodes.filter((p) => p.group === key).length;
+              if (count === 0) return null;
+              const active = dirDept === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setDirDept(active ? null : key)}
+                  className={["text-[10px] px-2.5 py-1 rounded-full border transition-all font-medium",
+                    active ? "text-white border-transparent" : "border-border/40 text-muted-foreground hover:text-foreground"].join(" ")}
+                  style={active ? { backgroundColor: cfg.color, borderColor: cfg.color } : {}}
+                >
+                  {cfg.label} {count}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Member grid */}
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))" }}>
+            {personNodes
+              .filter((p) => !dirDept || p.group === dirDept)
+              .filter((p) => !dirSearch ||
+                p.label.toLowerCase().includes(dirSearch.toLowerCase()) ||
+                ((p.metadata?.role as string) ?? "").toLowerCase().includes(dirSearch.toLowerCase())
+              )
+              .map((p) => {
+                const color = DEPT_CONFIG[p.group ?? ""]?.color ?? "#10B981";
+                const initials = p.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+                return (
+                  <div key={p.id} className="flex items-center gap-2.5 p-2.5 rounded-lg border border-border/30 bg-card/30 hover:bg-card/60 hover:border-border/60 transition-all cursor-default">
+                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: color }}>
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-foreground truncate">{p.label}</p>
+                      <p className="text-[9px] text-muted-foreground truncate">{p.metadata?.role as string}</p>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
       </div>
 
       <AnimatePresence>
@@ -747,6 +834,10 @@ export default function Brain() {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [deptFilter, setDeptFilter] = useState<string | null>(null);
   const [requestedTools, setRequestedTools] = useState<Set<string>>(new Set());
+  const [showEdges, setShowEdges] = useState(true);
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showSuggestionsPanel, setShowSuggestionsPanel] = useState(true);
+  const showEdgesRef = useRef(true);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -799,6 +890,7 @@ export default function Brain() {
     const dept = deptFilterRef.current;
     const nodes = nodesRef.current;
     const edges = edgesRef.current;
+    const showEdges = showEdgesRef.current;
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = "#070b14";
@@ -837,51 +929,53 @@ export default function Brain() {
     particleRef.current = (particleRef.current + 0.005) % 1;
 
     // ── Edges ──
-    edges.forEach((e) => {
-      const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
-      const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
-      if (!src || !tgt || src.x == null || tgt.x == null) return;
+    if (showEdges) {
+      edges.forEach((e) => {
+        const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
+        const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
+        if (!src || !tgt || src.x == null || tgt.x == null) return;
 
-      const isConnected = focusId ? (src.id === focusId || tgt.id === focusId) : true;
+        const isConnected = focusId ? (src.id === focusId || tgt.id === focusId) : true;
 
-      let alpha: number;
-      if (dept) {
-        alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (e.active ? 0.65 : 0.2) : 0.025;
-      } else {
-        alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.32 : 0.1);
-      }
+        let alpha: number;
+        if (dept) {
+          alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (e.active ? 0.65 : 0.2) : 0.025;
+        } else {
+          alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.32 : 0.1);
+        }
 
-      ctx.beginPath();
-      ctx.moveTo(src.x!, src.y!);
-      ctx.lineTo(tgt.x!, tgt.y!);
-      ctx.strokeStyle = e.active ? `rgba(124,92,255,${alpha})` : `rgba(100,110,135,${alpha})`;
-      ctx.lineWidth = isConnected && e.active ? 2 : 1;
-      ctx.stroke();
-
-      // Edge label
-      if (isConnected && e.label && e.active && alpha > 0.3 && e.label !== "→") {
-        const mx = (src.x! + tgt.x!) / 2;
-        const my = (src.y! + tgt.y!) / 2;
-        ctx.font = "8px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = `rgba(180,180,200,${alpha * 0.8})`;
-        ctx.fillText(e.label, mx, my - 4);
-      }
-
-      // Particle on active connected edges
-      if (e.active && isConnected && alpha > 0.3) {
-        const t = particleRef.current;
-        const px = src.x! + (tgt.x! - src.x!) * t;
-        const py = src.y! + (tgt.y! - src.y!) * t;
         ctx.beginPath();
-        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(124,92,255,0.9)";
-        ctx.shadowColor = "#7C5CFF";
-        ctx.shadowBlur = 8;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      }
-    });
+        ctx.moveTo(src.x!, src.y!);
+        ctx.lineTo(tgt.x!, tgt.y!);
+        ctx.strokeStyle = e.active ? `rgba(124,92,255,${alpha})` : `rgba(100,110,135,${alpha})`;
+        ctx.lineWidth = isConnected && e.active ? 2 : 1;
+        ctx.stroke();
+
+        // Edge label
+        if (isConnected && e.label && e.active && alpha > 0.3 && e.label !== "→") {
+          const mx = (src.x! + tgt.x!) / 2;
+          const my = (src.y! + tgt.y!) / 2;
+          ctx.font = "8px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = `rgba(180,180,200,${alpha * 0.8})`;
+          ctx.fillText(e.label, mx, my - 4);
+        }
+
+        // Particle on active connected edges
+        if (e.active && isConnected && alpha > 0.3) {
+          const t = particleRef.current;
+          const px = src.x! + (tgt.x! - src.x!) * t;
+          const py = src.y! + (tgt.y! - src.y!) * t;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(124,92,255,0.9)";
+          ctx.shadowColor = "#7C5CFF";
+          ctx.shadowBlur = 8;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      });
+    }
 
     // ── Nodes ──
     nodes.forEach((node) => {
@@ -1259,7 +1353,7 @@ export default function Brain() {
         ) : view === "workflows" ? (
           <WorkflowsView />
         ) : view === "org" ? (
-          <OrgChartView />
+          <OrgChartView personNodes={(graphData?.nodes as GraphNode[] ?? []).filter((n) => n.type === "person")} />
         ) : (
           <div className="flex h-full relative overflow-hidden">
             <div ref={containerRef} className="flex-1 relative">
@@ -1285,94 +1379,135 @@ export default function Brain() {
 
               {/* Top overlay controls */}
               <div className="absolute top-4 left-4 right-4 flex items-start justify-between gap-4 pointer-events-none z-10">
-                {/* Left: controls panel */}
-                <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-border/50 rounded-xl p-4 shadow-xl w-72 space-y-3">
-                  <div>
-                    <h1 className="text-sm font-bold text-foreground">Tool Graph</h1>
-                    <p className="text-[11px] text-muted-foreground">Click any node to explore connections</p>
-                  </div>
+                {/* Left: controls panel or toggle button */}
+                {showLeftPanel ? (
+                  <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-border/50 rounded-xl p-4 shadow-xl w-72 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h1 className="text-sm font-bold text-foreground">Tool Graph</h1>
+                        <p className="text-[11px] text-muted-foreground">Click any node to explore</p>
+                      </div>
+                      <button
+                        onClick={() => setShowLeftPanel(false)}
+                        className="p-1.5 rounded-lg hover:bg-muted/70 text-muted-foreground hover:text-foreground transition-colors"
+                        title="Collapse panel"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-                  {/* Dept pills */}
-                  <div>
-                    <p className="text-[9px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Filter by department</p>
-                    <div className="flex flex-wrap gap-1">
-                      {Object.entries(DEPT_CONFIG).map(([group, cfg]) => {
-                        const active = deptFilter === group;
-                        return (
+                    {/* Dept pills */}
+                    <div>
+                      <p className="text-[9px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Filter by department</p>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(DEPT_CONFIG).map(([group, cfg]) => {
+                          const active = deptFilter === group;
+                          return (
+                            <button
+                              key={group}
+                              onClick={() => toggleDept(group)}
+                              className="text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium"
+                              style={{
+                                color: active ? "#fff" : cfg.color,
+                                backgroundColor: active ? cfg.color : cfg.color + "15",
+                                borderColor: active ? cfg.color : cfg.color + "40",
+                              }}
+                            >
+                              {cfg.label}
+                            </button>
+                          );
+                        })}
+                        {deptFilter && (
                           <button
-                            key={group}
-                            onClick={() => toggleDept(group)}
-                            className="text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium"
-                            style={{
-                              color: active ? "#fff" : cfg.color,
-                              backgroundColor: active ? cfg.color : cfg.color + "15",
-                              borderColor: active ? cfg.color : cfg.color + "40",
-                            }}
+                            onClick={() => { setDeptFilter(null); deptFilterRef.current = null; startLoop(); }}
+                            className="text-[10px] px-2 py-0.5 rounded-full border border-border/40 text-muted-foreground hover:text-foreground transition-colors"
                           >
-                            {cfg.label}
+                            Clear
                           </button>
-                        );
-                      })}
-                      {deptFilter && (
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Search */}
+                    <div className="relative">
+                      <Input
+                        placeholder="Search nodes..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="h-8 text-sm bg-background/70 border-border/50 pr-8"
+                      />
+                      {search && (
                         <button
-                          onClick={() => { setDeptFilter(null); deptFilterRef.current = null; startLoop(); }}
-                          className="text-[10px] px-2 py-0.5 rounded-full border border-border/40 text-muted-foreground hover:text-foreground transition-colors"
+                          onClick={() => setSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         >
-                          Clear
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                  </div>
 
-                  {/* Search */}
-                  <div className="relative">
-                    <Input
-                      placeholder="Search nodes..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className="h-8 text-sm bg-background/70 border-border/50 pr-8"
-                    />
-                    {search && (
-                      <button
-                        onClick={() => setSearch("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    {/* Legend */}
+                    <div className="grid grid-cols-2 gap-1">
+                      {Object.entries(NODE_CONFIG).map(([type, cfg]) => (
+                        <div key={type} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.color, opacity: 0.85 }} />
+                          {TYPE_LABELS[type]}
+                        </div>
+                      ))}
+                    </div>
                   </div>
-
-                  {/* Legend */}
-                  <div className="grid grid-cols-2 gap-1">
-                    {Object.entries(NODE_CONFIG).map(([type, cfg]) => (
-                      <div key={type} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                        <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.color, opacity: 0.85 }} />
-                        {TYPE_LABELS[type]}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ) : (
+                  <button
+                    onClick={() => setShowLeftPanel(true)}
+                    className="pointer-events-auto w-8 h-8 rounded-lg bg-background/80 backdrop-blur border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background transition-all shadow-xl"
+                    title="Show controls"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 {/* Right: Stack Gaps */}
                 {suggestions && suggestions.length > 0 && !deptFilter && (
-                  <div className="pointer-events-auto bg-background/80 backdrop-blur-xl border border-primary/20 rounded-xl p-4 shadow-xl w-64 space-y-2">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Sparkles className="w-3.5 h-3.5 text-primary" />
-                      <p className="text-xs font-semibold text-primary">Stack Gaps</p>
-                    </div>
-                    {suggestions.slice(0, 3).map((p) => (
-                      <Link key={p.id} href={`/product/${p.slug}`}>
-                        <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-primary/10 border border-transparent hover:border-primary/20 transition-colors cursor-pointer">
-                          <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
-                            {(p.name ?? "").slice(0, 2)}
+                  <div className="pointer-events-auto flex flex-col gap-1.5 items-end">
+                    {showSuggestionsPanel ? (
+                      <div className="bg-background/80 backdrop-blur-xl border border-primary/20 rounded-xl p-4 shadow-xl w-64 space-y-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-primary" />
+                            <p className="text-xs font-semibold text-primary">Stack Gaps</p>
                           </div>
-                          <div>
-                            <p className="text-xs font-medium text-foreground">{p.name}</p>
-                            <p className="text-[10px] text-muted-foreground line-clamp-1">{p.tagline}</p>
-                          </div>
+                          <button
+                            onClick={() => setShowSuggestionsPanel(false)}
+                            className="p-1 rounded-md hover:bg-muted/70 text-muted-foreground hover:text-foreground transition-colors"
+                            title="Hide Stack Gaps"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
                         </div>
-                      </Link>
-                    ))}
+                        {suggestions.slice(0, 3).map((p) => (
+                          <Link key={p.id} href={`/product/${p.slug}`}>
+                            <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-primary/10 border border-transparent hover:border-primary/20 transition-colors cursor-pointer">
+                              <div className="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
+                                {(p.name ?? "").slice(0, 2)}
+                              </div>
+                              <div>
+                                <p className="text-xs font-medium text-foreground">{p.name}</p>
+                                <p className="text-[10px] text-muted-foreground line-clamp-1">{p.tagline}</p>
+                              </div>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setShowSuggestionsPanel(true)}
+                        className="bg-background/80 backdrop-blur-xl border border-primary/20 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl hover:bg-background/90 transition-all"
+                        title="Show Stack Gaps"
+                      >
+                        <Sparkles className="w-3 h-3 text-primary" />
+                        <span className="text-[10px] font-medium text-primary">Stack Gaps</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1393,6 +1528,17 @@ export default function Brain() {
                   title="Reset view"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => { const next = !showEdges; setShowEdges(next); showEdgesRef.current = next; startLoop(); }}
+                  className={["w-8 h-8 rounded-lg backdrop-blur border flex items-center justify-center transition-all",
+                    showEdges
+                      ? "bg-background/80 border-border/50 text-muted-foreground hover:text-foreground hover:bg-background"
+                      : "bg-primary/15 border-primary/40 text-primary hover:bg-primary/25"
+                  ].join(" ")}
+                  title={showEdges ? "Hide connections" : "Show connections"}
+                >
+                  {showEdges ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
