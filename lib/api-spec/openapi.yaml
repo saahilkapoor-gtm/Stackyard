@@ -1082,9 +1082,13 @@ components:
           type: string
         name:
           type: string
+        slug:
+          type: string
         category:
           type: string
         owner:
+          type: string
+        ownerEmail:
           type: string
         monthlyCost:
           type: number
@@ -1092,20 +1096,43 @@ components:
           type: string
         usersCount:
           type: integer
+        seatsTotal:
+          type: integer
         usageLevel:
           type: string
           enum: [low, medium, high]
+        ssoEnabled:
+          type: boolean
+        myAccess:
+          type: boolean
+        signUpUrl:
+          type: string
+        description:
+          type: string
+        setupInstructions:
+          type: string
+        whoUses:
+          type: string
         logoUrl:
           type: string
       required:
         - id
         - name
+        - slug
         - category
         - owner
+        - ownerEmail
         - monthlyCost
         - renewalDate
         - usersCount
+        - seatsTotal
         - usageLevel
+        - ssoEnabled
+        - myAccess
+        - signUpUrl
+        - description
+        - setupInstructions
+        - whoUses
 
     DemoChapter:
       type: object

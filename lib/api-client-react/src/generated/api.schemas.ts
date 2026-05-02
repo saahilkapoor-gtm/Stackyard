@@ -284,12 +284,21 @@ export const StackToolUsageLevel = {
 export interface StackTool {
   id: string;
   name: string;
+  slug: string;
   category: string;
   owner: string;
+  ownerEmail: string;
   monthlyCost: number;
   renewalDate: string;
   usersCount: number;
+  seatsTotal: number;
   usageLevel: StackToolUsageLevel;
+  ssoEnabled: boolean;
+  myAccess: boolean;
+  signUpUrl: string;
+  description: string;
+  setupInstructions: string;
+  whoUses: string;
   logoUrl?: string;
 }
 

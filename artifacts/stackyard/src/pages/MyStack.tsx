@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGetCompanySettings } from "@workspace/api-client-react";
+import type { StackTool } from "@workspace/api-client-react";
 import {
   CheckCircle2, ExternalLink, Lock, Search, Users, ChevronRight,
   X, Copy, ShieldCheck, AlertCircle,
@@ -8,26 +9,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-
-interface StackTool {
-  id: string;
-  name: string;
-  slug: string;
-  category: string;
-  owner: string;
-  ownerEmail: string;
-  monthlyCost: number;
-  usersCount: number;
-  seatsTotal: number;
-  usageLevel: string;
-  ssoEnabled: boolean;
-  myAccess: boolean;
-  signUpUrl: string;
-  description: string;
-  setupInstructions: string;
-  whoUses: string;
-  logoUrl?: string;
-}
 
 function ToolAvatar({ name }: { name: string }) {
   const words = name.split(" ");
@@ -206,7 +187,7 @@ export default function MyStack() {
   const [selectedTool, setSelectedTool] = useState<StackTool | null>(null);
   const [requestedIds, setRequestedIds] = useState<Set<string>>(new Set());
 
-  const stack = (company?.currentStack as StackTool[]) || [];
+  const stack = company?.currentStack ?? [];
   const categories = ["All", ...Array.from(new Set(stack.map((t) => t.category))).sort()];
 
   const filtered = stack.filter((t) => {
