@@ -261,6 +261,7 @@ export interface ScoutChatRequest {
 export interface ScoutReply {
   reply: string;
   suggestedProducts?: Product[];
+  sources?: string[];
 }
 
 export interface ProductInsight {
@@ -301,6 +302,22 @@ export interface CompanySettings {
   recentGoals?: string[];
   totalSpend?: string;
   nextRenewal?: string;
+}
+
+export interface McpConnection {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  connected: boolean;
+  logoUrl: string;
+  docsCount: number;
+  lastSynced?: string | null;
+}
+
+export interface McpToggleRequest {
+  sourceId: string;
+  connected: boolean;
 }
 
 export type ListProductsParams = {

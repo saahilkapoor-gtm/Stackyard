@@ -20,6 +20,8 @@ tags:
     description: Scout AI agent
   - name: settings
     description: Company settings
+  - name: mcp
+    description: MCP data source connections for Scout
 
 paths:
   /healthz:
@@ -360,6 +362,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductInsight"
+
+  /mcp/connections:
+    get:
+      operationId: listMcpConnections
+      tags: [mcp]
+      summary: List available MCP data source connections for Scout
+      responses:
+        "200":
+          description: List of MCP connections
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpConnection"
+
+  /mcp/connect:
+    post:
+      operationId: toggleMcpConnection
+      tags: [mcp]
+      summary: Toggle a data source connection on or off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpToggleRequest"
+      responses:
+        "200":
+          description: Updated connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpConnection"
 
   /settings/company:
     get:
@@ -897,6 +933,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Product"
+        sources:
+          type: array
+          items:
+            type: string
       required:
         - reply
 
@@ -982,3 +1022,43 @@ components:
         - renewalDate
         - usersCount
         - usageLevel
+
+    McpConnection:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        connected:
+          type: boolean
+        logoUrl:
+          type: string
+        docsCount:
+          type: integer
+        lastSynced:
+          type: string
+          nullable: true
+      required:
+        - id
+        - name
+        - description
+        - category
+        - connected
+        - logoUrl
+        - docsCount
+
+    McpToggleRequest:
+      type: object
+      properties:
+        sourceId:
+          type: string
+        connected:
+          type: boolean
+      required:
+        - sourceId
+        - connected

@@ -30,6 +30,8 @@ export * from "./learningProgress";
 export * from "./learningRecommendation";
 export * from "./listLearningModulesParams";
 export * from "./listProductsParams";
+export * from "./mcpConnection";
+export * from "./mcpToggleRequest";
 export * from "./pricingTier";
 export * from "./product";
 export * from "./productDetail";

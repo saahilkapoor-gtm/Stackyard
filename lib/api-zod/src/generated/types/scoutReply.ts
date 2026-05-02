@@ -10,4 +10,5 @@ import type { Product } from "./product";
 export interface ScoutReply {
   reply: string;
   suggestedProducts?: Product[];
+  sources?: string[];
 }

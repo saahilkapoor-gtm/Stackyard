@@ -467,6 +467,7 @@ export const ScoutChatResponse = zod.object({
       }),
     )
     .optional(),
+  sources: zod.array(zod.string()).optional(),
 });
 
 /**
@@ -482,6 +483,42 @@ export const GetProductInsightResponse = zod.object({
   whatItIntegratesWith: zod.string(),
   whatItReplaces: zod.string(),
   fitScore: zod.number(),
+});
+
+/**
+ * @summary List available MCP data source connections for Scout
+ */
+export const ListMcpConnectionsResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  description: zod.string(),
+  category: zod.string(),
+  connected: zod.boolean(),
+  logoUrl: zod.string(),
+  docsCount: zod.number(),
+  lastSynced: zod.string().nullish(),
+});
+export const ListMcpConnectionsResponse = zod.array(
+  ListMcpConnectionsResponseItem,
+);
+
+/**
+ * @summary Toggle a data source connection on or off
+ */
+export const ToggleMcpConnectionBody = zod.object({
+  sourceId: zod.string(),
+  connected: zod.boolean(),
+});
+
+export const ToggleMcpConnectionResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  description: zod.string(),
+  category: zod.string(),
+  connected: zod.boolean(),
+  logoUrl: zod.string(),
+  docsCount: zod.number(),
+  lastSynced: zod.string().nullish(),
 });
 
 /**

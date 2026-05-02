@@ -31,6 +31,8 @@ import type {
   LearningRecommendation,
   ListLearningModulesParams,
   ListProductsParams,
+  McpConnection,
+  McpToggleRequest,
   Product,
   ProductDetail,
   ProductInsight,
@@ -1632,6 +1634,167 @@ export function useGetProductInsight<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List available MCP data source connections for Scout
+ */
+export const getListMcpConnectionsUrl = () => {
+  return `/api/mcp/connections`;
+};
+
+export const listMcpConnections = async (
+  options?: RequestInit,
+): Promise<McpConnection[]> => {
+  return customFetch<McpConnection[]>(getListMcpConnectionsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListMcpConnectionsQueryKey = () => {
+  return [`/api/mcp/connections`] as const;
+};
+
+export const getListMcpConnectionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMcpConnections>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMcpConnections>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMcpConnectionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listMcpConnections>>
+  > = ({ signal }) => listMcpConnections({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMcpConnections>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMcpConnectionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMcpConnections>>
+>;
+export type ListMcpConnectionsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List available MCP data source connections for Scout
+ */
+
+export function useListMcpConnections<
+  TData = Awaited<ReturnType<typeof listMcpConnections>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMcpConnections>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMcpConnectionsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Toggle a data source connection on or off
+ */
+export const getToggleMcpConnectionUrl = () => {
+  return `/api/mcp/connect`;
+};
+
+export const toggleMcpConnection = async (
+  mcpToggleRequest: McpToggleRequest,
+  options?: RequestInit,
+): Promise<McpConnection> => {
+  return customFetch<McpConnection>(getToggleMcpConnectionUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(mcpToggleRequest),
+  });
+};
+
+export const getToggleMcpConnectionMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof toggleMcpConnection>>,
+    TError,
+    { data: BodyType<McpToggleRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof toggleMcpConnection>>,
+  TError,
+  { data: BodyType<McpToggleRequest> },
+  TContext
+> => {
+  const mutationKey = ["toggleMcpConnection"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof toggleMcpConnection>>,
+    { data: BodyType<McpToggleRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return toggleMcpConnection(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ToggleMcpConnectionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof toggleMcpConnection>>
+>;
+export type ToggleMcpConnectionMutationBody = BodyType<McpToggleRequest>;
+export type ToggleMcpConnectionMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Toggle a data source connection on or off
+ */
+export const useToggleMcpConnection = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof toggleMcpConnection>>,
+    TError,
+    { data: BodyType<McpToggleRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof toggleMcpConnection>>,
+  TError,
+  { data: BodyType<McpToggleRequest> },
+  TContext
+> => {
+  return useMutation(getToggleMcpConnectionMutationOptions(options));
+};
 
 /**
  * @summary Get company profile and stack
