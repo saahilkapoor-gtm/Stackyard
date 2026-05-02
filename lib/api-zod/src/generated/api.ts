@@ -348,6 +348,73 @@ export const DeleteCustomModuleResponse = zod.object({
 });
 
 /**
+ * @summary Get the current user's learning profile
+ */
+export const GetLearningProfileResponse = zod.object({
+  name: zod.string().optional(),
+  role: zod.string(),
+  team: zod.string(),
+  experienceLevel: zod.enum(["beginner", "intermediate", "advanced"]),
+  learningGoals: zod.string().optional(),
+  toolsToLearn: zod.array(zod.string()).optional(),
+  uploadedContext: zod.string().optional(),
+  createdAt: zod.string().optional(),
+  updatedAt: zod.string().optional(),
+});
+
+/**
+ * @summary Create or update the user learning profile
+ */
+export const SaveLearningProfileBody = zod.object({
+  name: zod.string().optional(),
+  role: zod.string(),
+  team: zod.string(),
+  experienceLevel: zod.enum(["beginner", "intermediate", "advanced"]),
+  learningGoals: zod.string().optional(),
+  toolsToLearn: zod.array(zod.string()).optional(),
+  uploadedContext: zod.string().optional(),
+});
+
+export const SaveLearningProfileResponse = zod.object({
+  name: zod.string().optional(),
+  role: zod.string(),
+  team: zod.string(),
+  experienceLevel: zod.enum(["beginner", "intermediate", "advanced"]),
+  learningGoals: zod.string().optional(),
+  toolsToLearn: zod.array(zod.string()).optional(),
+  uploadedContext: zod.string().optional(),
+  createdAt: zod.string().optional(),
+  updatedAt: zod.string().optional(),
+});
+
+/**
+ * @summary Get personalized learning module recommendations based on user profile
+ */
+export const GetLearningRecommendationsResponseItem = zod
+  .object({
+    id: zod.string(),
+    toolSlug: zod.string(),
+    toolName: zod.string(),
+    moduleSlug: zod.string(),
+    title: zod.string(),
+    description: zod.string(),
+    duration: zod.string(),
+    progress: zod.number(),
+    completed: zod.boolean(),
+    chaptersCount: zod.number(),
+    difficulty: zod.enum(["beginner", "intermediate", "advanced"]),
+  })
+  .and(
+    zod.object({
+      reason: zod.string(),
+      priority: zod.number(),
+    }),
+  );
+export const GetLearningRecommendationsResponse = zod.array(
+  GetLearningRecommendationsResponseItem,
+);
+
+/**
  * @summary Get user learning progress summary
  */
 export const GetLearningProgressResponse = zod.object({

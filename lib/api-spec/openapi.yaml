@@ -265,6 +265,51 @@ paths:
                 required:
                   - success
 
+  /learning/profile:
+    get:
+      operationId: getLearningProfile
+      tags: [learning]
+      summary: Get the current user's learning profile
+      responses:
+        "200":
+          description: User profile (null if not set up)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+    post:
+      operationId: saveLearningProfile
+      tags: [learning]
+      summary: Create or update the user learning profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningProfileRequest"
+      responses:
+        "200":
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+
+  /learning/recommendations:
+    get:
+      operationId: getLearningRecommendations
+      tags: [learning]
+      summary: Get personalized learning module recommendations based on user profile
+      responses:
+        "200":
+          description: Recommended modules with reason
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningRecommendation"
+
   /learning/progress:
     get:
       operationId: getLearningProgress
@@ -721,6 +766,73 @@ components:
         - description
         - difficulty
         - chapters
+
+    UserProfile:
+      type: object
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+        team:
+          type: string
+        experienceLevel:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        learningGoals:
+          type: string
+        toolsToLearn:
+          type: array
+          items:
+            type: string
+        uploadedContext:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - role
+        - team
+        - experienceLevel
+
+    SaveLearningProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+        team:
+          type: string
+        experienceLevel:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        learningGoals:
+          type: string
+        toolsToLearn:
+          type: array
+          items:
+            type: string
+        uploadedContext:
+          type: string
+      required:
+        - role
+        - team
+        - experienceLevel
+
+    LearningRecommendation:
+      allOf:
+        - $ref: "#/components/schemas/LearningModule"
+        - type: object
+          properties:
+            reason:
+              type: string
+            priority:
+              type: integer
+          required:
+            - reason
+            - priority
 
     LearningProgress:
       type: object

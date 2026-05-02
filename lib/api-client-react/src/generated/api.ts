@@ -28,13 +28,16 @@ import type {
   LearningModule,
   LearningModuleDetail,
   LearningProgress,
+  LearningRecommendation,
   ListLearningModulesParams,
   ListProductsParams,
   Product,
   ProductDetail,
   ProductInsight,
+  SaveLearningProfileRequest,
   ScoutChatRequest,
   ScoutReply,
+  UserProfile,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -1140,6 +1143,247 @@ export const useDeleteCustomModule = <
 > => {
   return useMutation(getDeleteCustomModuleMutationOptions(options));
 };
+
+/**
+ * @summary Get the current user's learning profile
+ */
+export const getGetLearningProfileUrl = () => {
+  return `/api/learning/profile`;
+};
+
+export const getLearningProfile = async (
+  options?: RequestInit,
+): Promise<UserProfile> => {
+  return customFetch<UserProfile>(getGetLearningProfileUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLearningProfileQueryKey = () => {
+  return [`/api/learning/profile`] as const;
+};
+
+export const getGetLearningProfileQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLearningProfile>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningProfile>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetLearningProfileQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLearningProfile>>
+  > = ({ signal }) => getLearningProfile({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningProfile>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLearningProfileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLearningProfile>>
+>;
+export type GetLearningProfileQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get the current user's learning profile
+ */
+
+export function useGetLearningProfile<
+  TData = Awaited<ReturnType<typeof getLearningProfile>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningProfile>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLearningProfileQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create or update the user learning profile
+ */
+export const getSaveLearningProfileUrl = () => {
+  return `/api/learning/profile`;
+};
+
+export const saveLearningProfile = async (
+  saveLearningProfileRequest: SaveLearningProfileRequest,
+  options?: RequestInit,
+): Promise<UserProfile> => {
+  return customFetch<UserProfile>(getSaveLearningProfileUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(saveLearningProfileRequest),
+  });
+};
+
+export const getSaveLearningProfileMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveLearningProfile>>,
+    TError,
+    { data: BodyType<SaveLearningProfileRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveLearningProfile>>,
+  TError,
+  { data: BodyType<SaveLearningProfileRequest> },
+  TContext
+> => {
+  const mutationKey = ["saveLearningProfile"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveLearningProfile>>,
+    { data: BodyType<SaveLearningProfileRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveLearningProfile(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveLearningProfileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveLearningProfile>>
+>;
+export type SaveLearningProfileMutationBody =
+  BodyType<SaveLearningProfileRequest>;
+export type SaveLearningProfileMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create or update the user learning profile
+ */
+export const useSaveLearningProfile = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveLearningProfile>>,
+    TError,
+    { data: BodyType<SaveLearningProfileRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveLearningProfile>>,
+  TError,
+  { data: BodyType<SaveLearningProfileRequest> },
+  TContext
+> => {
+  return useMutation(getSaveLearningProfileMutationOptions(options));
+};
+
+/**
+ * @summary Get personalized learning module recommendations based on user profile
+ */
+export const getGetLearningRecommendationsUrl = () => {
+  return `/api/learning/recommendations`;
+};
+
+export const getLearningRecommendations = async (
+  options?: RequestInit,
+): Promise<LearningRecommendation[]> => {
+  return customFetch<LearningRecommendation[]>(
+    getGetLearningRecommendationsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLearningRecommendationsQueryKey = () => {
+  return [`/api/learning/recommendations`] as const;
+};
+
+export const getGetLearningRecommendationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLearningRecommendations>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningRecommendations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLearningRecommendationsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLearningRecommendations>>
+  > = ({ signal }) => getLearningRecommendations({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningRecommendations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLearningRecommendationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLearningRecommendations>>
+>;
+export type GetLearningRecommendationsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get personalized learning module recommendations based on user profile
+ */
+
+export function useGetLearningRecommendations<
+  TData = Awaited<ReturnType<typeof getLearningRecommendations>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLearningRecommendations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLearningRecommendationsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Get user learning progress summary

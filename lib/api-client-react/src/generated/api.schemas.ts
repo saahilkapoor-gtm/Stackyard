@@ -191,6 +191,51 @@ export interface CreateCustomModuleRequest {
   chapters: CustomModuleChapter[];
 }
 
+export type UserProfileExperienceLevel =
+  (typeof UserProfileExperienceLevel)[keyof typeof UserProfileExperienceLevel];
+
+export const UserProfileExperienceLevel = {
+  beginner: "beginner",
+  intermediate: "intermediate",
+  advanced: "advanced",
+} as const;
+
+export interface UserProfile {
+  name?: string;
+  role: string;
+  team: string;
+  experienceLevel: UserProfileExperienceLevel;
+  learningGoals?: string;
+  toolsToLearn?: string[];
+  uploadedContext?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type SaveLearningProfileRequestExperienceLevel =
+  (typeof SaveLearningProfileRequestExperienceLevel)[keyof typeof SaveLearningProfileRequestExperienceLevel];
+
+export const SaveLearningProfileRequestExperienceLevel = {
+  beginner: "beginner",
+  intermediate: "intermediate",
+  advanced: "advanced",
+} as const;
+
+export interface SaveLearningProfileRequest {
+  name?: string;
+  role: string;
+  team: string;
+  experienceLevel: SaveLearningProfileRequestExperienceLevel;
+  learningGoals?: string;
+  toolsToLearn?: string[];
+  uploadedContext?: string;
+}
+
+export type LearningRecommendation = LearningModule & {
+  reason: string;
+  priority: number;
+};
+
 export interface ActivityItem {
   id: string;
   description: string;

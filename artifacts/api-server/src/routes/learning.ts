@@ -65,6 +65,104 @@ interface CustomModule {
   isCustom: true;
 }
 
+interface UserProfile {
+  name?: string;
+  role: string;
+  team: string;
+  experienceLevel: "beginner" | "intermediate" | "advanced";
+  learningGoals?: string;
+  toolsToLearn?: string[];
+  uploadedContext?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// In-memory user profile (null = not set up yet)
+let userProfile: UserProfile | null = null;
+
+// Team → preferred tool slugs mapping for recommendations
+const TEAM_TOOLS: Record<string, string[]> = {
+  Engineering: ["linear", "github", "datadog", "stripe"],
+  DevOps: ["datadog", "github", "linear"],
+  Design: ["figma", "notion", "linear"],
+  Sales: ["hubspot", "notion", "stripe"],
+  Finance: ["stripe", "notion", "hubspot"],
+  Operations: ["notion", "linear", "hubspot"],
+  HR: ["notion", "rippling"],
+  Product: ["linear", "notion", "figma", "datadog"],
+  Marketing: ["hubspot", "notion", "figma"],
+};
+
+function buildRecommendations(profile: UserProfile) {
+  const teamTools = TEAM_TOOLS[profile.team] || [];
+  const explicitTools = profile.toolsToLearn || [];
+  const allPreferred = [...new Set([...explicitTools, ...teamTools])];
+
+  // Score each module
+  const scored = MODULES.map((mod) => {
+    let score = 0;
+    let reason = "";
+
+    // Explicit tool preference is highest signal
+    if (explicitTools.includes(mod.toolSlug)) {
+      score += 100;
+      reason = `You selected ${mod.toolName} as a tool to learn`;
+    }
+
+    // Team alignment
+    const teamIdx = teamTools.indexOf(mod.toolSlug);
+    if (teamIdx !== -1) {
+      score += 50 - teamIdx * 5;
+      if (!reason) reason = `Commonly used by ${profile.team} teams`;
+    }
+
+    // Experience level match
+    if (mod.difficulty === profile.experienceLevel) {
+      score += 20;
+      if (!reason) reason = `Matches your ${profile.experienceLevel} level`;
+    } else if (
+      (profile.experienceLevel === "intermediate" && mod.difficulty === "beginner") ||
+      (profile.experienceLevel === "advanced" && mod.difficulty !== "advanced")
+    ) {
+      score += 5;
+    }
+
+    // Boost in-progress modules
+    if (mod.progress > 0 && !mod.completed) {
+      score += 30;
+      if (!reason) reason = "Pick up where you left off";
+    }
+
+    // Don't recommend completed modules (deprioritize)
+    if (mod.completed) score -= 80;
+
+    // Keywords in goals
+    if (profile.learningGoals) {
+      const goals = profile.learningGoals.toLowerCase();
+      if (goals.includes(mod.toolName.toLowerCase()) || goals.includes(mod.toolSlug)) {
+        score += 40;
+        reason = `Matches your learning goal`;
+      }
+    }
+
+    // Uploaded context keyword match
+    if (profile.uploadedContext) {
+      const ctx = profile.uploadedContext.toLowerCase();
+      if (ctx.includes(mod.toolName.toLowerCase()) || ctx.includes(mod.toolSlug)) {
+        score += 25;
+        if (!reason) reason = "Relevant to your uploaded context";
+      }
+    }
+
+    return { ...mod, score, reason: reason || `Recommended for ${profile.team} at Ardent` };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6)
+    .map((m, i) => ({ ...m, priority: i + 1 }));
+}
+
 // Seed with one example custom module
 const CUSTOM_MODULES: CustomModule[] = [
   {
@@ -85,6 +183,50 @@ const CUSTOM_MODULES: CustomModule[] = [
 ];
 
 let customModuleIdCounter = 2;
+
+// Profile endpoints
+router.get("/learning/profile", (_req: Request, res: Response) => {
+  res.json(userProfile);
+});
+
+router.post("/learning/profile", (req: Request, res: Response) => {
+  const { name, role, team, experienceLevel, learningGoals, toolsToLearn, uploadedContext } = req.body as {
+    name?: string;
+    role: string;
+    team: string;
+    experienceLevel: "beginner" | "intermediate" | "advanced";
+    learningGoals?: string;
+    toolsToLearn?: string[];
+    uploadedContext?: string;
+  };
+
+  if (!role || !team || !experienceLevel) {
+    return res.status(400).json({ error: "role, team, and experienceLevel are required" });
+  }
+
+  const now = new Date().toISOString();
+  userProfile = {
+    name,
+    role,
+    team,
+    experienceLevel,
+    learningGoals,
+    toolsToLearn: toolsToLearn || [],
+    uploadedContext,
+    createdAt: userProfile?.createdAt || now,
+    updatedAt: now,
+  };
+
+  return res.json(userProfile);
+});
+
+// Recommendations endpoint
+router.get("/learning/recommendations", (_req: Request, res: Response) => {
+  if (!userProfile) {
+    return res.json([]);
+  }
+  return res.json(buildRecommendations(userProfile));
+});
 
 router.get("/learning/modules", (req: Request, res: Response) => {
   const toolSlug = typeof req.query["toolSlug"] === "string" ? req.query["toolSlug"] : undefined;
