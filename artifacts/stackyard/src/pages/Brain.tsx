@@ -13,6 +13,7 @@ import {
 import {
   Sparkles, X, Users, Wrench, GitBranch, FileText, Folder,
   Maximize2, Network, Building2, ChevronDown, ChevronRight,
+  ArrowRight, Clock, User, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
