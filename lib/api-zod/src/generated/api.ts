@@ -486,6 +486,65 @@ export const GetProductInsightResponse = zod.object({
 });
 
 /**
+ * @summary List all startup stack bundles
+ */
+export const ListBundlesResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  tagline: zod.string(),
+  description: zod.string(),
+  stage: zod.string(),
+  category: zod.string(),
+  popular: zod.boolean(),
+  color: zod.string(),
+  setupDays: zod.number(),
+  originalTotal: zod.number(),
+  monthlyTotal: zod.number(),
+  discount: zod.number(),
+  tools: zod.array(
+    zod.object({
+      name: zod.string(),
+      category: zod.string(),
+      logoUrl: zod.string(),
+      monthlyPrice: zod.string(),
+      purpose: zod.string(),
+    }),
+  ),
+});
+export const ListBundlesResponse = zod.array(ListBundlesResponseItem);
+
+/**
+ * @summary Get a single stack bundle by ID
+ */
+export const GetBundleParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetBundleResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  tagline: zod.string(),
+  description: zod.string(),
+  stage: zod.string(),
+  category: zod.string(),
+  popular: zod.boolean(),
+  color: zod.string(),
+  setupDays: zod.number(),
+  originalTotal: zod.number(),
+  monthlyTotal: zod.number(),
+  discount: zod.number(),
+  tools: zod.array(
+    zod.object({
+      name: zod.string(),
+      category: zod.string(),
+      logoUrl: zod.string(),
+      monthlyPrice: zod.string(),
+      purpose: zod.string(),
+    }),
+  ),
+});
+
+/**
  * @summary List available MCP data source connections for Scout
  */
 export const ListMcpConnectionsResponseItem = zod.object({

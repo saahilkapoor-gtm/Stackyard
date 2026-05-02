@@ -6,6 +6,7 @@ import learningRouter from "./learning";
 import scoutRouter from "./scout";
 import settingsRouter from "./settings";
 import mcpRouter from "./mcp";
+import bundlesRouter from "./bundles";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(learningRouter);
 router.use(scoutRouter);
 router.use(settingsRouter);
 router.use(mcpRouter);
+router.use(bundlesRouter);
 
 export default router;

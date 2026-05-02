@@ -304,6 +304,30 @@ export interface CompanySettings {
   nextRenewal?: string;
 }
 
+export interface BundleTool {
+  name: string;
+  category: string;
+  logoUrl: string;
+  monthlyPrice: string;
+  purpose: string;
+}
+
+export interface StackBundle {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  stage: string;
+  category: string;
+  popular: boolean;
+  color: string;
+  setupDays: number;
+  originalTotal: number;
+  monthlyTotal: number;
+  discount: number;
+  tools: BundleTool[];
+}
+
 export interface McpConnection {
   id: string;
   name: string;

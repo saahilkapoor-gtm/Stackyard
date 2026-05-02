@@ -8,6 +8,8 @@ servers:
   - url: /api
     description: Base API path
 tags:
+  - name: bundles
+    description: Startup stack bundles
   - name: health
     description: Health operations
   - name: products
@@ -362,6 +364,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductInsight"
+
+  /bundles:
+    get:
+      operationId: listBundles
+      tags: [bundles]
+      summary: List all startup stack bundles
+      responses:
+        "200":
+          description: List of bundles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StackBundle"
+
+  /bundles/{id}:
+    get:
+      operationId: getBundle
+      tags: [bundles]
+      summary: Get a single stack bundle by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stack bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StackBundle"
 
   /mcp/connections:
     get:
@@ -1022,6 +1058,72 @@ components:
         - renewalDate
         - usersCount
         - usageLevel
+
+    BundleTool:
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: string
+        logoUrl:
+          type: string
+        monthlyPrice:
+          type: string
+        purpose:
+          type: string
+      required:
+        - name
+        - category
+        - logoUrl
+        - monthlyPrice
+        - purpose
+
+    StackBundle:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        tagline:
+          type: string
+        description:
+          type: string
+        stage:
+          type: string
+        category:
+          type: string
+        popular:
+          type: boolean
+        color:
+          type: string
+        setupDays:
+          type: integer
+        originalTotal:
+          type: number
+        monthlyTotal:
+          type: number
+        discount:
+          type: integer
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/BundleTool"
+      required:
+        - id
+        - name
+        - tagline
+        - description
+        - stage
+        - category
+        - popular
+        - color
+        - setupDays
+        - originalTotal
+        - monthlyTotal
+        - discount
+        - tools
 
     McpConnection:
       type: object

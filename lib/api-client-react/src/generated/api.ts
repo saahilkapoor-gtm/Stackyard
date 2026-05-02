@@ -39,6 +39,7 @@ import type {
   SaveLearningProfileRequest,
   ScoutChatRequest,
   ScoutReply,
+  StackBundle,
   UserProfile,
 } from "./api.schemas";
 
@@ -1627,6 +1628,166 @@ export function useGetProductInsight<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetProductInsightQueryOptions(slug, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all startup stack bundles
+ */
+export const getListBundlesUrl = () => {
+  return `/api/bundles`;
+};
+
+export const listBundles = async (
+  options?: RequestInit,
+): Promise<StackBundle[]> => {
+  return customFetch<StackBundle[]>(getListBundlesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListBundlesQueryKey = () => {
+  return [`/api/bundles`] as const;
+};
+
+export const getListBundlesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listBundles>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listBundles>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListBundlesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listBundles>>> = ({
+    signal,
+  }) => listBundles({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listBundles>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListBundlesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listBundles>>
+>;
+export type ListBundlesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all startup stack bundles
+ */
+
+export function useListBundles<
+  TData = Awaited<ReturnType<typeof listBundles>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listBundles>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListBundlesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get a single stack bundle by ID
+ */
+export const getGetBundleUrl = (id: string) => {
+  return `/api/bundles/${id}`;
+};
+
+export const getBundle = async (
+  id: string,
+  options?: RequestInit,
+): Promise<StackBundle> => {
+  return customFetch<StackBundle>(getGetBundleUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBundleQueryKey = (id: string) => {
+  return [`/api/bundles/${id}`] as const;
+};
+
+export const getGetBundleQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBundle>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBundle>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetBundleQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getBundle>>> = ({
+    signal,
+  }) => getBundle(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getBundle>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetBundleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBundle>>
+>;
+export type GetBundleQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get a single stack bundle by ID
+ */
+
+export function useGetBundle<
+  TData = Awaited<ReturnType<typeof getBundle>>,
+  TError = ErrorType<unknown>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBundle>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBundleQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

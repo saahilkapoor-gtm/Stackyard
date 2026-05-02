@@ -16,6 +16,7 @@ import LearningModule from "@/pages/LearningModule";
 import Scout from "@/pages/Scout";
 import Settings from "@/pages/Settings";
 import MyStack from "@/pages/MyStack";
+import Bundles from "@/pages/Bundles";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +33,8 @@ function Router() {
           <Route path="/learn" component={Learn} />
           <Route path="/learn/:toolSlug/:moduleSlug" component={LearningModule} />
           <Route path="/stack" component={MyStack} />
+          <Route path="/bundles" component={Bundles} />
+          <Route path="/bundles/:id" component={Bundles} />
           <Route path="/scout" component={Scout} />
           <Route path="/settings" component={Settings} />
           <Route component={NotFound} />
