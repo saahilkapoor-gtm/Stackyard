@@ -1210,11 +1210,25 @@ export default function Brain() {
           <Building2 className="w-3.5 h-3.5" />
           Org Chart
         </button>
+        <button
+          onClick={() => setView("workflows")}
+          className={[
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+            view === "workflows"
+              ? "bg-primary/15 text-primary border border-primary/25"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+          ].join(" ")}
+        >
+          <Zap className="w-3.5 h-3.5" />
+          Workflows
+        </button>
       </div>
 
       {/* Content area */}
       <div className="flex-1 overflow-hidden">
-        {view === "org" ? (
+        {view === "workflows" ? (
+          <WorkflowsView />
+        ) : view === "org" ? (
           <OrgChartView />
         ) : (
           <div className="flex h-full relative overflow-hidden">
