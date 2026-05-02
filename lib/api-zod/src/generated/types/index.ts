@@ -6,7 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./accountExecutive";
 export * from "./activityItem";
+export * from "./aESlot";
 export * from "./brainEdge";
 export * from "./brainGraph";
 export * from "./brainNode";

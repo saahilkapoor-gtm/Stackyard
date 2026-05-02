@@ -264,12 +264,28 @@ export interface ScoutReply {
   sources?: string[];
 }
 
+export interface AESlot {
+  id: string;
+  label: string;
+}
+
+export interface AccountExecutive {
+  name: string;
+  title: string;
+  speciality: string;
+  slots: AESlot[];
+  estimatedDealValue: string;
+  dealContext: string;
+}
+
 export interface ProductInsight {
   productSlug: string;
   whatItDoesForYou: string;
   whatItIntegratesWith: string;
   whatItReplaces: string;
   fitScore: number;
+  ardentReasons: string[];
+  ae: AccountExecutive;
 }
 
 export type StackToolUsageLevel =

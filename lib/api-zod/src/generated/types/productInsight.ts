@@ -5,6 +5,7 @@
  * Stackyard API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AccountExecutive } from "./accountExecutive";
 
 export interface ProductInsight {
   productSlug: string;
@@ -12,4 +13,6 @@ export interface ProductInsight {
   whatItIntegratesWith: string;
   whatItReplaces: string;
   fitScore: number;
+  ardentReasons: string[];
+  ae: AccountExecutive;
 }

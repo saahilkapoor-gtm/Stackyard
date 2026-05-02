@@ -295,6 +295,169 @@ router.get("/products/categories", (_req: Request, res: Response) => {
   res.json(categories);
 });
 
+const PRODUCT_INSIGHTS: Record<string, object> = {
+  "hubspot-crm": {
+    whatItDoesForYou: "Gives your Sales team a single pane to manage every deal from first touch to close — with AI scoring that flags which leads to call today.",
+    whatItIntegratesWith: "Connects natively to your Slack, Stripe, and Zoom stack.",
+    whatItReplaces: "Spreadsheet pipelines and manual follow-up reminders",
+    fitScore: 92,
+    ardentReasons: [
+      "Ardent has 31 sales seats on a manual spreadsheet pipeline — HubSpot automates follow-ups and surfaces stale deals automatically",
+      "Native Stripe integration means every payment event auto-updates the deal record — no more copy-paste between tools",
+      "Zoom calls log to the deal timeline automatically, so the whole team sees what was discussed without notes",
+      "Your Q2 goal is 20% more pipeline velocity — HubSpot's AI lead scoring routes warm leads to the right rep instantly",
+    ],
+    ae: {
+      name: "Marcus Webb",
+      title: "Account Executive — Mid-Market",
+      speciality: "B2B SaaS & Robotics",
+      slots: [
+        { id: "s1", label: "Tomorrow · 10:00 AM PST · 30 min" },
+        { id: "s2", label: "Tomorrow · 2:30 PM PST · 30 min" },
+        { id: "s3", label: "Thu · 9:00 AM PST · 60 min" },
+        { id: "s4", label: "Thu · 3:00 PM PST · 30 min" },
+        { id: "s5", label: "Fri · 11:00 AM PST · 60 min" },
+      ],
+      estimatedDealValue: "$18,000–$54,000/yr",
+      dealContext: "Based on 40 seats at Ardent Robotics (Pro plan)",
+    },
+  },
+  linear: {
+    whatItDoesForYou: "Replaces Jira-style ceremony with a keyboard-first tracker your engineers will actually open every morning.",
+    whatItIntegratesWith: "Syncs branches and PRs from your existing GitHub workflow.",
+    whatItReplaces: "Jira or ad-hoc Notion boards",
+    fitScore: 96,
+    ardentReasons: [
+      "Ardent's eng team already uses GitHub — Linear syncs branches to issues automatically, closing tickets when PRs merge",
+      "Your 50-engineer team is above the free tier threshold — the Standard plan unlocks roadmaps and cycles for quarterly planning",
+      "One of your company goals is 20% more engineering velocity — Linear's cycle tracking shows WIP, blockers, and throughput in real time",
+      "Figma and Notion integrations come out of the box, so design and eng handoffs stay in one thread",
+    ],
+    ae: {
+      name: "Priya Nair",
+      title: "Account Executive — Engineering Tools",
+      speciality: "Dev-tool sales for scaling eng teams",
+      slots: [
+        { id: "s1", label: "Tomorrow · 9:30 AM PST · 30 min" },
+        { id: "s2", label: "Tomorrow · 1:00 PM PST · 30 min" },
+        { id: "s3", label: "Wed · 10:00 AM PST · 60 min" },
+        { id: "s4", label: "Fri · 2:00 PM PST · 30 min" },
+      ],
+      estimatedDealValue: "$9,600–$19,200/yr",
+      dealContext: "Based on 50 engineering seats (Standard–Plus plan)",
+    },
+  },
+  notion: {
+    whatItDoesForYou: "Turns scattered docs, Confluence wikis, and Google Drive folders into a single searchable company brain.",
+    whatItIntegratesWith: "Integrates with Slack, GitHub, and Linear for linked project docs.",
+    whatItReplaces: "Confluence + Google Drive + scattered meeting notes",
+    fitScore: 88,
+    ardentReasons: [
+      "Ardent already has 187 users on Notion — consolidating to the Business plan unlocks audit logs, SAML SSO, and advanced permissions",
+      "Your onboarding goal (14 days → 7 days) maps directly to Notion's onboarding checklists and linked databases for tracking new-hire progress",
+      "The Slack integration surfaces Notion docs in channel — cutting the 'where's that doc?' Slack messages that slow your team",
+      "AI in Notion can draft runbooks, summarise meeting notes, and extract action items — shipping faster than manual note-takers",
+    ],
+    ae: {
+      name: "Jordan Kim",
+      title: "Account Executive — Productivity & Ops",
+      speciality: "Knowledge management for 100–500 person teams",
+      slots: [
+        { id: "s1", label: "Tomorrow · 11:00 AM PST · 30 min" },
+        { id: "s2", label: "Wed · 9:00 AM PST · 60 min" },
+        { id: "s3", label: "Thu · 2:00 PM PST · 30 min" },
+        { id: "s4", label: "Fri · 10:00 AM PST · 30 min" },
+      ],
+      estimatedDealValue: "$36,000–$60,000/yr",
+      dealContext: "Based on 200 seats (Business plan with SSO)",
+    },
+  },
+  datadog: {
+    whatItDoesForYou: "Full-stack observability from a single pane — infra, APM, logs, and on-call all in one place.",
+    whatItIntegratesWith: "Works with your AWS, Kubernetes, and PagerDuty setup.",
+    whatItReplaces: "Separate logging, metrics, and on-call tools",
+    fitScore: 89,
+    ardentReasons: [
+      "Ardent runs on AWS + Kubernetes — Datadog's AWS integration deploys in under 10 minutes with auto-discovery",
+      "Your engineering goal of 20% more velocity requires visibility into deploy impact — Datadog's APM shows latency changes per deploy",
+      "The AI anomaly detection reduces false-positive pages, so your on-call engineers get fewer 3am alerts for non-critical events",
+      "Consolidating metrics, logs, and traces in one tool removes the tab-switching overhead your engineers face during incidents today",
+    ],
+    ae: {
+      name: "Taylor Brooks",
+      title: "Account Executive — Cloud Infrastructure",
+      speciality: "Observability for robotics and IoT platforms",
+      slots: [
+        { id: "s1", label: "Tomorrow · 8:30 AM PST · 30 min" },
+        { id: "s2", label: "Wed · 11:00 AM PST · 60 min" },
+        { id: "s3", label: "Thu · 4:00 PM PST · 30 min" },
+        { id: "s4", label: "Fri · 9:00 AM PST · 30 min" },
+      ],
+      estimatedDealValue: "$21,600–$33,120/yr",
+      dealContext: "Based on 40 hosts at $15–$23/host/mo",
+    },
+  },
+  figma: {
+    whatItDoesForYou: "Brings your design and engineering teams into the same file — no more 'which version is the final one?'",
+    whatItIntegratesWith: "Dev Mode exports production-ready tokens and specs directly to your engineers.",
+    whatItReplaces: "Sketch + InVision or legacy Figma free plan",
+    fitScore: 94,
+    ardentReasons: [
+      "Ardent's design team is already using Figma — upgrading to Organization unlocks branching, design libraries, and private projects",
+      "Dev Mode gives your engineers precise CSS/Swift/Kotlin specs without back-and-forth Slack questions to the design team",
+      "FigJam whiteboards replace expensive Miro seats for your cross-functional workshops and sprint planning sessions",
+      "The Notion + Linear integrations keep design specs linked to the tickets and docs that reference them",
+    ],
+    ae: {
+      name: "Casey Okonkwo",
+      title: "Account Executive — Design & Creativity",
+      speciality: "Design tooling for product-led companies",
+      slots: [
+        { id: "s1", label: "Tomorrow · 10:30 AM PST · 30 min" },
+        { id: "s2", label: "Wed · 2:00 PM PST · 60 min" },
+        { id: "s3", label: "Thu · 11:00 AM PST · 30 min" },
+        { id: "s4", label: "Fri · 3:30 PM PST · 30 min" },
+      ],
+      estimatedDealValue: "$16,200–$32,400/yr",
+      dealContext: "Based on 30 editor seats (Organization plan)",
+    },
+  },
+};
+
+const DEFAULT_INSIGHT = (slug: string, name: string, category: string) => ({
+  whatItDoesForYou: `${name} is a best-in-class ${category} tool that fits Ardent's current growth stage.`,
+  whatItIntegratesWith: "Integrates with your existing Slack and Notion stack.",
+  whatItReplaces: "Manual processes or point solutions",
+  fitScore: 78,
+  ardentReasons: [
+    `${name} is widely adopted by robotics and deep-tech teams at Ardent's stage`,
+    "Connects to the tools your team already uses day-to-day",
+    "Pricing scales predictably as you grow from 200 to 500 employees",
+    "SOC 2 certified — meets Ardent's security review requirements",
+  ],
+  ae: {
+    name: "Alex Rivera",
+    title: "Account Executive",
+    speciality: `${category} solutions for scaling teams`,
+    slots: [
+      { id: "s1", label: "Tomorrow · 10:00 AM PST · 30 min" },
+      { id: "s2", label: "Wed · 2:00 PM PST · 30 min" },
+      { id: "s3", label: "Thu · 11:00 AM PST · 60 min" },
+      { id: "s4", label: "Fri · 9:30 AM PST · 30 min" },
+    ],
+    estimatedDealValue: "Contact for pricing",
+    dealContext: "Custom quote for Ardent Robotics (200 employees)",
+  },
+});
+
+router.get("/products/:slug/insight", (req: Request, res: Response) => {
+  const slug = req.params["slug"] as string;
+  const product = PRODUCTS.find((p) => p.slug === slug);
+  if (!product) return res.status(404).json({ error: "Product not found" });
+  const insight = PRODUCT_INSIGHTS[slug] || DEFAULT_INSIGHT(slug, product.name, product.category);
+  return res.json({ productSlug: slug, ...insight });
+});
+
 router.get("/products/:slug", (req: Request, res: Response) => {
   const slug = req.params["slug"] as string;
   const product = PRODUCTS.find((p) => p.slug === slug);

@@ -483,6 +483,20 @@ export const GetProductInsightResponse = zod.object({
   whatItIntegratesWith: zod.string(),
   whatItReplaces: zod.string(),
   fitScore: zod.number(),
+  ardentReasons: zod.array(zod.string()),
+  ae: zod.object({
+    name: zod.string(),
+    title: zod.string(),
+    speciality: zod.string(),
+    slots: zod.array(
+      zod.object({
+        id: zod.string(),
+        label: zod.string(),
+      }),
+    ),
+    estimatedDealValue: zod.string(),
+    dealContext: zod.string(),
+  }),
 });
 
 /**

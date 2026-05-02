@@ -1024,6 +1024,34 @@ components:
       required:
         - reply
 
+    AESlot:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+      required: [id, label]
+
+    AccountExecutive:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        speciality:
+          type: string
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/AESlot"
+        estimatedDealValue:
+          type: string
+        dealContext:
+          type: string
+      required: [name, title, speciality, slots, estimatedDealValue, dealContext]
+
     ProductInsight:
       type: object
       properties:
@@ -1037,12 +1065,20 @@ components:
           type: string
         fitScore:
           type: integer
+        ardentReasons:
+          type: array
+          items:
+            type: string
+        ae:
+          $ref: "#/components/schemas/AccountExecutive"
       required:
         - productSlug
         - whatItDoesForYou
         - whatItIntegratesWith
         - whatItReplaces
         - fitScore
+        - ardentReasons
+        - ae
 
     CompanySettings:
       type: object
