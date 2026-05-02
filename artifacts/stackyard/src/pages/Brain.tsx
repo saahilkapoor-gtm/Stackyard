@@ -13,8 +13,10 @@ import {
 import {
   Sparkles, X, Users, Wrench, GitBranch, FileText, Folder,
   Maximize2, Network, Building2, ChevronDown, ChevronRight,
-  ArrowRight, Clock, User, Zap,
+  ArrowRight, Clock, User, Zap, Radio, BookMarked,
 } from "lucide-react";
+import { BrainCapture } from "./BrainCapture";
+import { BrainKnowledge } from "./BrainKnowledge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { motion, AnimatePresence } from "framer-motion";
@@ -739,7 +741,7 @@ export default function Brain() {
   const { data: graphData, isLoading } = useGetBrainGraph();
   const { data: suggestions } = useGetBrainSuggestions();
 
-  const [view, setView] = useState<"graph" | "org" | "workflows">("graph");
+  const [view, setView] = useState<"graph" | "org" | "workflows" | "capture" | "knowledge">("graph");
   const [search, setSearch] = useState("");
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -1222,11 +1224,39 @@ export default function Brain() {
           <Zap className="w-3.5 h-3.5" />
           Workflows
         </button>
+        <button
+          onClick={() => setView("capture")}
+          className={[
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+            view === "capture"
+              ? "bg-primary/15 text-primary border border-primary/25"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+          ].join(" ")}
+        >
+          <Radio className="w-3.5 h-3.5" />
+          Capture
+        </button>
+        <button
+          onClick={() => setView("knowledge")}
+          className={[
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+            view === "knowledge"
+              ? "bg-primary/15 text-primary border border-primary/25"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+          ].join(" ")}
+        >
+          <BookMarked className="w-3.5 h-3.5" />
+          Knowledge
+        </button>
       </div>
 
       {/* Content area */}
       <div className="flex-1 overflow-hidden">
-        {view === "workflows" ? (
+        {view === "capture" ? (
+          <BrainCapture />
+        ) : view === "knowledge" ? (
+          <BrainKnowledge />
+        ) : view === "workflows" ? (
           <WorkflowsView />
         ) : view === "org" ? (
           <OrgChartView />
