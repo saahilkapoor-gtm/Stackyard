@@ -186,11 +186,14 @@ export default function MyStack() {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedTool, setSelectedTool] = useState<StackTool | null>(null);
   const [requestedIds, setRequestedIds] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
 
   const stack = company?.currentStack ?? [];
-  const categories = ["All", ...Array.from(new Set(stack.map((t) => t.category))).sort()];
+  const myTools = stack.filter((t) => t.myAccess);
+  const availableTools = stack.filter((t) => !t.myAccess);
+  const categories = ["All", ...Array.from(new Set(availableTools.map((t) => t.category))).sort()];
 
-  const filtered = stack.filter((t) => {
+  const filteredAvailable = availableTools.filter((t) => {
     const matchSearch = !search
       || t.name.toLowerCase().includes(search.toLowerCase())
       || t.category.toLowerCase().includes(search.toLowerCase())
@@ -199,44 +202,85 @@ export default function MyStack() {
     return matchSearch && matchCat;
   });
 
-  const enrolled = stack.filter((t) => t.myAccess).length;
-  const notEnrolled = stack.filter((t) => !t.myAccess).length;
-
   return (
     <div className="p-8 lg:p-10 max-w-6xl mx-auto pb-24">
       {/* Header */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-        <h1 className="text-2xl font-bold text-foreground mb-1">Company Stack</h1>
-        <p className="text-sm text-muted-foreground">Every tool Ardent Robotics pays for — and how to get access.</p>
+        <h1 className="text-2xl font-bold text-foreground mb-1">My Stack</h1>
+        <p className="text-sm text-muted-foreground">Your active tools at Ardent Robotics — and everything else you can request.</p>
       </motion.div>
 
-      {/* Summary */}
-      {!isLoading && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.04 }}
-          className="grid grid-cols-3 gap-3 mb-7"
-        >
-          {[
-            { value: stack.length, label: "Licensed tools", color: "text-foreground" },
-            { value: enrolled, label: "You have access to", color: "text-emerald-400" },
-            { value: notEnrolled, label: "You can request", color: "text-muted-foreground" },
-          ].map((s) => (
-            <div key={s.label} className="bg-card border border-border rounded-xl px-5 py-4">
-              <div className={`text-2xl font-bold font-mono ${s.color}`}>{s.value}</div>
-              <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
-            </div>
-          ))}
-        </motion.div>
-      )}
+      {/* ── Your Tools ── */}
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }} className="mb-10">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-foreground">Your tools</h2>
+            <span className="text-xs text-emerald-400 font-mono bg-emerald-400/10 px-2 py-0.5 rounded-full">{myTools.length} active</span>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <Skeleton key={i} className="h-24 rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            {myTools.map((tool, i) => (
+              <motion.div
+                key={tool.id}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: i * 0.04 }}
+              >
+                <div
+                  className="group bg-card border border-emerald-500/20 hover:border-emerald-500/40 rounded-xl p-4 cursor-pointer transition-all flex flex-col gap-3"
+                  onClick={() => setSelectedTool(tool)}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                      {tool.logoUrl
+                        ? <img src={tool.logoUrl} alt={tool.name} className="w-full h-full object-contain" />
+                        : <ToolAvatar name={tool.name} />
+                      }
+                    </div>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground leading-tight">{tool.name}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wide font-mono">{tool.category}</p>
+                  </div>
+                  <div className="flex items-center justify-between mt-auto">
+                    <span className="text-[10px] text-muted-foreground">{tool.whoUses}</span>
+                    <span className="text-[10px] text-emerald-400 flex items-center gap-0.5 group-hover:underline">
+                      Launch <ChevronRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
+      </motion.div>
+
+      {/* ── Divider ── */}
+      <div className="flex items-center gap-3 mb-7">
+        <div className="flex-1 h-px bg-border/40" />
+        <div className="flex items-center gap-1.5">
+          <Lock className="w-3 h-3 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground font-medium">Also available — {availableTools.length} more tools</span>
+        </div>
+        <div className="flex-1 h-px bg-border/40" />
+      </div>
 
       {/* Search + category filters */}
       <div className="flex flex-col sm:flex-row gap-3 mb-5">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <Input
-            placeholder="Search tools..."
+            placeholder="Search available tools..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 bg-card border-border/80 h-9"
@@ -259,10 +303,10 @@ export default function MyStack() {
         </div>
       </div>
 
-      {/* Grid */}
+      {/* Available tools grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {Array.from({ length: 9 }).map((_, i) => (
+          {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="bg-card border border-border rounded-xl p-5 h-[170px] space-y-3">
               <div className="flex items-center gap-3">
                 <Skeleton className="w-9 h-9 rounded-lg" />
@@ -274,78 +318,84 @@ export default function MyStack() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          <AnimatePresence mode="popLayout">
-            {filtered.map((tool, i) => {
-              const hasBeenRequested = requestedIds.has(tool.id);
-              const seatPct = Math.round((tool.usersCount / tool.seatsTotal) * 100);
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <AnimatePresence mode="popLayout">
+              {(showAll ? filteredAvailable : filteredAvailable.slice(0, 6)).map((tool, i) => {
+                const hasBeenRequested = requestedIds.has(tool.id);
+                const seatPct = Math.round((tool.usersCount / tool.seatsTotal) * 100);
 
-              return (
-                <motion.div
-                  key={tool.id}
-                  layout
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.97 }}
-                  transition={{ delay: Math.min(i * 0.03, 0.15) }}
-                >
-                  <div
-                    className="group bg-card hover:bg-card/80 border border-border rounded-xl p-5 transition-colors cursor-pointer flex flex-col gap-3 h-full"
-                    onClick={() => setSelectedTool(tool)}
+                return (
+                  <motion.div
+                    key={tool.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ delay: Math.min(i * 0.03, 0.15) }}
                   >
-                    {/* Header */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <ToolAvatar name={tool.name} />
-                        <div>
-                          <h3 className="font-semibold text-sm text-foreground">{tool.name}</h3>
-                          <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-mono mt-0.5">{tool.category}</p>
+                    <div
+                      className="group bg-card hover:bg-card/80 border border-border rounded-xl p-5 transition-colors cursor-pointer flex flex-col gap-3 h-full"
+                      onClick={() => setSelectedTool(tool)}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
+                            {tool.logoUrl
+                              ? <img src={tool.logoUrl} alt={tool.name} className="w-full h-full object-contain" />
+                              : <ToolAvatar name={tool.name} />
+                            }
+                          </div>
+                          <div>
+                            <h3 className="font-semibold text-sm text-foreground">{tool.name}</h3>
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-mono mt-0.5">{tool.category}</p>
+                          </div>
+                        </div>
+                        {hasBeenRequested ? (
+                          <span className="text-[10px] font-medium text-primary">Requested</span>
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-muted-foreground/50" />
+                        )}
+                      </div>
+
+                      <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 flex-1">{tool.description}</p>
+
+                      <div>
+                        <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                          <span className="flex items-center gap-1"><Users className="w-2.5 h-2.5" /> {tool.usersCount}/{tool.seatsTotal}</span>
+                          <span className="font-mono">{seatPct}%</span>
+                        </div>
+                        <div className="h-0.5 bg-muted rounded-full overflow-hidden">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${seatPct}%` }}
+                            transition={{ duration: 0.7, delay: i * 0.03 }}
+                            className="h-full rounded-full bg-muted-foreground/40"
+                          />
                         </div>
                       </div>
-                      {/* Status badge */}
-                      {tool.myAccess ? (
-                        <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400">
-                          <CheckCircle2 className="w-3 h-3" /> Enrolled
+
+                      <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                        <span className="text-[11px] text-muted-foreground">{tool.whoUses}</span>
+                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
+                          Get access <ChevronRight className="w-3 h-3" />
                         </span>
-                      ) : hasBeenRequested ? (
-                        <span className="text-[10px] font-medium text-primary">Requested</span>
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-muted-foreground/50" />
-                      )}
-                    </div>
-
-                    {/* Description */}
-                    <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 flex-1">{tool.description}</p>
-
-                    {/* Seat bar */}
-                    <div>
-                      <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
-                        <span className="flex items-center gap-1"><Users className="w-2.5 h-2.5" /> {tool.usersCount}/{tool.seatsTotal}</span>
-                        <span className="font-mono">{seatPct}%</span>
-                      </div>
-                      <div className="h-0.5 bg-muted rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${seatPct}%` }}
-                          transition={{ duration: 0.7, delay: i * 0.03 }}
-                          className="h-full rounded-full bg-muted-foreground/40"
-                        />
                       </div>
                     </div>
-
-                    {/* Footer */}
-                    <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                      <span className="text-[11px] text-muted-foreground">{tool.whoUses}</span>
-                      <span className="flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground transition-colors">
-                        {tool.myAccess ? "Launch" : "Get access"} <ChevronRight className="w-3 h-3" />
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+          {!showAll && filteredAvailable.length > 6 && (
+            <button
+              onClick={() => setShowAll(true)}
+              className="mt-4 w-full py-2.5 text-xs text-muted-foreground hover:text-foreground border border-border/50 hover:border-border rounded-xl transition-colors"
+            >
+              Show {filteredAvailable.length - 6} more tools
+            </button>
+          )}
+        </>
       )}
 
       {/* Panel backdrop + panel */}
