@@ -13,7 +13,7 @@ import {
 import {
   Sparkles, X, Users, Wrench, GitBranch, FileText, Folder,
   Maximize2, Network, Building2, ChevronDown, ChevronRight, ChevronLeft,
-  ArrowRight, Clock, User, Zap, Radio, BookMarked, Eye, EyeOff,
+  ArrowRight, Clock, User, Zap, Radio, BookMarked, Eye, EyeOff, Search,
 } from "lucide-react";
 import { BrainCapture } from "./BrainCapture";
 import { BrainKnowledge } from "./BrainKnowledge";
@@ -547,273 +547,345 @@ function OrgCard({
 
 // ─── Org chart view ───────────────────────────────────────────────────────────
 
+const DEPT_MANAGERS: Record<string, string> = {
+  ops:         "Tyler Banks",
+  engineering: "Priya Singh",
+  product:     "Alex Rivera",
+  sales:       "Nina Okafor",
+  marketing:   "Sam Yuen",
+  design:      "Mara Voss",
+  cs:          "Rachel Wu",
+  finance:     "Leon Marsh",
+  hr:          "Dana Cho",
+  security:    "James Koh",
+};
+
 function OrgChartView({ personNodes }: { personNodes: GraphNode[] }) {
-  const [selected, setSelected] = useState<OrgPerson | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [dirSearch, setDirSearch] = useState("");
-  const [dirDept, setDirDept] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [openDepts, setOpenDepts] = useState<Set<string>>(
+    new Set(Object.keys(DEPT_CONFIG))
+  );
 
-  const positions = useMemo(() => {
-    const map = new Map<string, Pos>();
-    layoutNodes(ORG_TREE, 0, 0, map);
+  const byDept = useMemo(() => {
+    const map: Record<string, GraphNode[]> = {};
+    for (const p of personNodes) {
+      const d = p.group ?? "other";
+      if (!map[d]) map[d] = [];
+      map[d].push(p);
+    }
     return map;
-  }, []);
+  }, [personNodes]);
 
-  const edgePairs = useMemo(() => {
-    const pairs: Array<[string, string]> = [];
-    collectEdges(ORG_TREE, pairs);
-    return pairs;
-  }, []);
+  const filtered = useMemo(() => {
+    if (!search) return null;
+    const q = search.toLowerCase();
+    return personNodes.filter(
+      (p) =>
+        p.label.toLowerCase().includes(q) ||
+        ((p.metadata?.role as string) ?? "").toLowerCase().includes(q) ||
+        (DEPT_FULL[p.group ?? ""] ?? "").toLowerCase().includes(q)
+    );
+  }, [personNodes, search]);
 
-  const totalW = subtreeWidth(ORG_TREE);
-  const totalH = CARD_H + LEVEL_H * 3 + CARD_H;
-
-  const toggleCollapse = (id: string) => {
-    setCollapsed((prev) => {
+  const toggleDept = (d: string) => {
+    setOpenDepts((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(d)) next.delete(d);
+      else next.add(d);
       return next;
     });
   };
 
-  const allPersonIds = useMemo(() => {
-    const ids: string[] = [];
-    function collect(n: OrgPerson) { ids.push(n.id); n.reports?.forEach(collect); }
-    collect(ORG_TREE);
-    return ids;
-  }, []);
-
-  const visibleIds = useMemo(() => {
-    const visible = new Set<string>();
-    function visit(node: OrgPerson, parentVisible: boolean) {
-      if (!parentVisible) return;
-      visible.add(node.id);
-      if (!collapsed.has(node.id)) {
-        node.reports?.forEach((c) => visit(c, true));
-      }
-    }
-    visit(ORG_TREE, true);
-    return visible;
-  }, [collapsed]);
-
-  const svgW = totalW + PAD * 2;
-  const svgH = totalH + PAD * 2;
+  // Executive row: CEO + direct reports
+  const executives: OrgPerson[] = [
+    { id: "p-sarah", name: "Sarah Chen", role: "CEO & Co-Founder", dept: null, headcount: 200, reports: [] },
+    ...ORG_TREE.reports,
+  ];
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="flex-1 overflow-auto bg-[#070b14] relative">
-        <div className="min-w-max p-8">
-          <div className="relative" style={{ width: svgW, height: svgH }}>
-            <svg
-              className="absolute inset-0 pointer-events-none"
-              width={svgW}
-              height={svgH}
-            >
-              {edgePairs.map(([pid, cid]) => {
-                if (!visibleIds.has(pid) || !visibleIds.has(cid)) return null;
-                const p = positions.get(pid);
-                const c = positions.get(cid);
-                if (!p || !c) return null;
-                const px = p.x + CARD_W / 2 + PAD;
-                const py = p.y + CARD_H + PAD;
-                const cx = c.x + CARD_W / 2 + PAD;
-                const cy = c.y + PAD;
-                const midY = (py + cy) / 2;
-                return (
-                  <path
-                    key={`${pid}-${cid}`}
-                    d={`M ${px} ${py} C ${px} ${midY}, ${cx} ${midY}, ${cx} ${cy}`}
-                    fill="none"
-                    stroke="rgba(100,110,135,0.35)"
-                    strokeWidth={1.5}
-                    strokeDasharray={collapsed.has(pid) ? "4 3" : undefined}
-                  />
-                );
-              })}
-            </svg>
+      {/* ── Main scroll area ── */}
+      <div className="flex-1 overflow-y-auto bg-[#070b14]">
 
-            {allPersonIds.map((id) => {
-              if (!visibleIds.has(id)) return null;
-              const pos = positions.get(id);
-              const person = findPerson(ORG_TREE, id);
-              if (!pos || !person) return null;
-              const hasChildren = (person.reports?.length ?? 0) > 0;
-
+        {/* Executive leadership strip */}
+        <div className="px-8 pt-6 pb-5 border-b border-border/20">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+            Executive Leadership
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {executives.map((exec) => {
+              const color = DEPT_CONFIG[exec.dept ?? ""]?.color ?? "#7C5CFF";
+              const initials = exec.name.split(" ").map((w) => w[0]).join("").toUpperCase();
               return (
                 <div
-                  key={id}
-                  className="absolute"
-                  style={{ left: pos.x + PAD, top: pos.y + PAD }}
+                  key={exec.id}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl border border-border/40 bg-card/60"
                 >
-                  <OrgCard
-                    person={person}
-                    selected={selected?.id === id}
-                    onClick={() => setSelected(selected?.id === id ? null : person)}
-                  />
-                  {hasChildren && (
-                    <button
-                      onClick={() => toggleCollapse(id)}
-                      className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-card border border-border/60 hover:border-border flex items-center justify-center transition-colors z-10"
-                      title={collapsed.has(id) ? "Expand" : "Collapse"}
-                    >
-                      {collapsed.has(id)
-                        ? <ChevronRight className="w-2.5 h-2.5 text-muted-foreground" />
-                        : <ChevronDown className="w-2.5 h-2.5 text-muted-foreground" />
-                      }
-                    </button>
-                  )}
+                  <div
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                    style={{ background: color }}
+                  >
+                    {initials}
+                  </div>
+                  <div>
+                    <p className="text-[12px] font-semibold text-foreground leading-tight">{exec.name}</p>
+                    <p className="text-[10px] text-muted-foreground leading-tight">{exec.role}</p>
+                  </div>
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* ── All Members Directory ── */}
-        <div className="border-t border-border/20 px-8 py-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
-              All members · {personNodes.length}
-            </h3>
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="Search people..."
-                  value={dirSearch}
-                  onChange={(e) => setDirSearch(e.target.value)}
-                  className="h-7 pl-2.5 pr-7 text-[11px] bg-background/50 border border-border/50 rounded-md text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary/50 w-44"
-                />
-                {dirSearch && (
-                  <button onClick={() => setDirSearch("")} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            </div>
+        {/* Search bar */}
+        <div className="px-8 py-4 flex items-center gap-3 sticky top-0 bg-[#070b14]/95 backdrop-blur-sm z-10 border-b border-border/10">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <input
+              type="text"
+              placeholder={`Search all ${personNodes.length} people…`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full h-8 pl-8 pr-8 text-[12px] bg-background/50 border border-border/50 rounded-lg text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
+          {search && filtered && (
+            <span className="text-[11px] text-muted-foreground shrink-0">
+              {filtered.length} result{filtered.length !== 1 ? "s" : ""}
+            </span>
+          )}
+          {!search && (
+            <span className="text-[11px] text-muted-foreground shrink-0">
+              {personNodes.length} people · {Object.keys(byDept).length} departments
+            </span>
+          )}
+        </div>
 
-          {/* Dept filter tabs */}
-          <div className="flex flex-wrap gap-1">
-            <button
-              onClick={() => setDirDept(null)}
-              className={["text-[10px] px-2.5 py-1 rounded-full border transition-all font-medium",
-                !dirDept ? "bg-primary text-white border-primary" : "border-border/40 text-muted-foreground hover:text-foreground"].join(" ")}
-            >
-              All
-            </button>
-            {Object.entries(DEPT_CONFIG).map(([key, cfg]) => {
-              const count = personNodes.filter((p) => p.group === key).length;
-              if (count === 0) return null;
-              const active = dirDept === key;
-              return (
-                <button
-                  key={key}
-                  onClick={() => setDirDept(active ? null : key)}
-                  className={["text-[10px] px-2.5 py-1 rounded-full border transition-all font-medium",
-                    active ? "text-white border-transparent" : "border-border/40 text-muted-foreground hover:text-foreground"].join(" ")}
-                  style={active ? { backgroundColor: cfg.color, borderColor: cfg.color } : {}}
-                >
-                  {cfg.label} {count}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Member grid */}
-          <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))" }}>
-            {personNodes
-              .filter((p) => !dirDept || p.group === dirDept)
-              .filter((p) => !dirSearch ||
-                p.label.toLowerCase().includes(dirSearch.toLowerCase()) ||
-                ((p.metadata?.role as string) ?? "").toLowerCase().includes(dirSearch.toLowerCase())
-              )
-              .map((p) => {
+        <div className="px-8 py-5 space-y-3 pb-12">
+          {/* Search results */}
+          {filtered ? (
+            <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))" }}>
+              {filtered.map((p) => {
                 const color = DEPT_CONFIG[p.group ?? ""]?.color ?? "#10B981";
                 const initials = p.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+                const isSelected = selected?.id === p.id;
                 return (
-                  <div key={p.id} className="flex items-center gap-2.5 p-2.5 rounded-lg border border-border/30 bg-card/30 hover:bg-card/60 hover:border-border/60 transition-all cursor-default">
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: color }}>
+                  <button
+                    key={p.id}
+                    onClick={() => setSelected(isSelected ? null : p)}
+                    className={[
+                      "flex items-center gap-2.5 p-2.5 rounded-lg border text-left transition-all",
+                      isSelected
+                        ? "border-primary/50 bg-primary/10"
+                        : "border-border/30 bg-card/30 hover:bg-card/60 hover:border-border/60",
+                    ].join(" ")}
+                  >
+                    <div
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                      style={{ backgroundColor: color }}
+                    >
                       {initials}
                     </div>
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium text-foreground truncate">{p.label}</p>
                       <p className="text-[9px] text-muted-foreground truncate">{p.metadata?.role as string}</p>
+                      <p className="text-[9px] truncate" style={{ color }}>{DEPT_FULL[p.group ?? ""] ?? p.group}</p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
-          </div>
+              {filtered.length === 0 && (
+                <p className="text-sm text-muted-foreground col-span-full py-8 text-center">No people match "{search}"</p>
+              )}
+            </div>
+          ) : (
+            /* Department accordions */
+            Object.entries(DEPT_CONFIG).map(([deptKey, cfg]) => {
+              const people = byDept[deptKey] ?? [];
+              if (people.length === 0) return null;
+              const open = openDepts.has(deptKey);
+              const manager = DEPT_MANAGERS[deptKey];
+
+              return (
+                <div key={deptKey} className="rounded-xl border border-border/30 overflow-hidden">
+                  {/* Dept header */}
+                  <button
+                    onClick={() => toggleDept(deptKey)}
+                    className="w-full flex items-center justify-between px-4 py-3 bg-card/60 hover:bg-card/80 transition-colors text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: cfg.color }} />
+                      <span className="text-sm font-semibold text-foreground">
+                        {DEPT_FULL[deptKey] ?? cfg.label}
+                      </span>
+                      {manager && (
+                        <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                          · {manager}
+                        </span>
+                      )}
+                      <span
+                        className="text-[10px] font-medium px-2 py-0.5 rounded-full"
+                        style={{ backgroundColor: cfg.color + "22", color: cfg.color }}
+                      >
+                        {people.length}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={[
+                        "w-4 h-4 text-muted-foreground transition-transform duration-200 shrink-0",
+                        open ? "" : "-rotate-90",
+                      ].join(" ")}
+                    />
+                  </button>
+
+                  {/* People grid */}
+                  {open && (
+                    <div
+                      className="p-3 grid gap-1.5"
+                      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}
+                    >
+                      {people.map((p) => {
+                        const initials = p.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+                        const isSelected = selected?.id === p.id;
+                        const isManager = p.label === manager;
+                        return (
+                          <button
+                            key={p.id}
+                            onClick={() => setSelected(isSelected ? null : p)}
+                            className={[
+                              "flex items-center gap-2.5 p-2.5 rounded-lg border text-left transition-all",
+                              isSelected
+                                ? "border-primary/50 bg-primary/10"
+                                : "border-border/30 bg-card/30 hover:bg-card/60 hover:border-border/60",
+                            ].join(" ")}
+                          >
+                            <div
+                              className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                              style={{ backgroundColor: cfg.color }}
+                            >
+                              {initials}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-[11px] font-medium text-foreground truncate">{p.label}</p>
+                                {isManager && (
+                                  <span
+                                    className="text-[8px] font-semibold px-1 py-0.5 rounded shrink-0"
+                                    style={{ backgroundColor: cfg.color + "30", color: cfg.color }}
+                                  >
+                                    LEAD
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[9px] text-muted-foreground truncate">{p.metadata?.role as string}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
+      {/* ── Person detail panel ── */}
       <AnimatePresence>
         {selected && (
           <motion.aside
-            initial={{ x: 320, opacity: 0 }}
+            initial={{ x: 280, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 320, opacity: 0 }}
+            exit={{ x: 280, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="w-72 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
+            className="w-64 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
           >
             <div className="p-5 space-y-4">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-semibold text-sm text-foreground">{selected.name}</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">{selected.role}</p>
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-[13px] font-bold text-white shrink-0"
+                    style={{ backgroundColor: DEPT_CONFIG[selected.group ?? ""]?.color ?? "#7C5CFF" }}
+                  >
+                    {selected.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-sm text-foreground leading-tight">{selected.label}</h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{selected.metadata?.role as string}</p>
+                  </div>
                 </div>
-                <button onClick={() => setSelected(null)} className="p-1 hover:bg-muted rounded-md transition-colors">
+                <button
+                  onClick={() => setSelected(null)}
+                  className="p-1 hover:bg-muted rounded-md transition-colors shrink-0"
+                >
                   <X className="w-3.5 h-3.5 text-muted-foreground" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                {selected.dept && (
-                  <div className="rounded-lg border border-border/50 p-3">
-                    <p className="text-[10px] text-muted-foreground mb-0.5">Department</p>
+              <div className="rounded-lg border border-border/50 p-3 space-y-2">
+                <div>
+                  <p className="text-[10px] text-muted-foreground mb-0.5">Department</p>
+                  <p className="text-xs font-medium text-foreground">
+                    {DEPT_FULL[selected.group ?? ""] ?? selected.group ?? "—"}
+                  </p>
+                </div>
+                {DEPT_MANAGERS[selected.group ?? ""] && (
+                  <div>
+                    <p className="text-[10px] text-muted-foreground mb-0.5">Manager</p>
                     <p className="text-xs font-medium text-foreground">
-                      {DEPT_FULL[selected.dept] ?? selected.dept}
+                      {DEPT_MANAGERS[selected.group ?? ""]}
                     </p>
-                  </div>
-                )}
-                {selected.headcount && (
-                  <div className="rounded-lg border border-border/50 p-3">
-                    <p className="text-[10px] text-muted-foreground mb-0.5">Team size</p>
-                    <p className="text-xs font-medium text-foreground">{selected.headcount} people</p>
                   </div>
                 )}
               </div>
 
-              {selected.reports && selected.reports.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
-                    Direct Reports ({selected.reports.length})
-                  </p>
-                  <div className="space-y-1.5">
-                    {selected.reports.map((r) => {
-                      const color = DEPT_CONFIG[r.dept ?? ""]?.color ?? "#7C5CFF";
+              {/* Team-mates */}
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+                  Team ({(byDept[selected.group ?? ""] ?? []).length})
+                </p>
+                <div className="space-y-1">
+                  {(byDept[selected.group ?? ""] ?? [])
+                    .filter((p) => p.id !== selected.id)
+                    .slice(0, 8)
+                    .map((p) => {
+                      const color = DEPT_CONFIG[p.group ?? ""]?.color ?? "#7C5CFF";
                       return (
                         <button
-                          key={r.id}
-                          onClick={() => setSelected(r)}
-                          className="w-full flex items-center gap-2.5 p-2.5 rounded-lg border border-border/40 hover:border-border/70 bg-card/50 hover:bg-card transition-all text-left"
+                          key={p.id}
+                          onClick={() => setSelected(p)}
+                          className="w-full flex items-center gap-2 p-2 rounded-lg hover:bg-muted/40 transition-colors text-left"
                         >
                           <div
-                            className="w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
-                            style={{ background: color }}
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-bold text-white shrink-0"
+                            style={{ backgroundColor: color }}
                           >
-                            {r.name.split(" ").map((w) => w[0]).join("")}
+                            {p.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
                           </div>
-                          <div>
-                            <p className="text-[11px] font-medium text-foreground">{r.name}</p>
-                            <p className="text-[9px] text-muted-foreground">{r.role}</p>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-medium text-foreground truncate">{p.label}</p>
+                            <p className="text-[9px] text-muted-foreground truncate">{p.metadata?.role as string}</p>
                           </div>
                         </button>
                       );
                     })}
-                  </div>
+                  {(byDept[selected.group ?? ""] ?? []).length > 9 && (
+                    <p className="text-[10px] text-muted-foreground px-2 pt-1">
+                      +{(byDept[selected.group ?? ""] ?? []).length - 9} more
+                    </p>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           </motion.aside>
         )}
