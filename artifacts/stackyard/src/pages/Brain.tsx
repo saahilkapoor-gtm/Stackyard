@@ -7,6 +7,8 @@ import {
   forceManyBody,
   forceCenter,
   forceCollide,
+  forceX,
+  forceY,
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force";
@@ -1177,20 +1179,112 @@ export default function Brain() {
     animFrameRef.current = 0;
     simSettledRef.current = false;
 
+    // ── Hierarchy layout: BFS over "→" (reporting) edges ──────────────────────
+    const reportingEdges = filteredEdges.filter((e) => e.label === "→");
+
+    // parent map: child id → manager id (source=manager, target=report)
+    const parentMap = new Map<string, string>();
+    reportingEdges.forEach((e) => {
+      const srcId = typeof e.source === "object" ? (e.source as GraphNode).id : (e.source as string);
+      const tgtId = typeof e.target === "object" ? (e.target as GraphNode).id : (e.target as string);
+      parentMap.set(tgtId, srcId);
+    });
+
+    const personNodes = nodes.filter((n) => n.type === "person");
+    const ceoNode = personNodes.find((n) => !parentMap.has(n.id));
+
+    const depthMap = new Map<string, number>();  // node id → hierarchy depth
+    const branchMap = new Map<string, string>(); // node id → VP-branch id
+
+    if (ceoNode) {
+      depthMap.set(ceoNode.id, 0);
+      const queue: string[] = [ceoNode.id];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        const depth = depthMap.get(cur)!;
+        reportingEdges.forEach((e) => {
+          const srcId = typeof e.source === "object" ? (e.source as GraphNode).id : (e.source as string);
+          const tgtId = typeof e.target === "object" ? (e.target as GraphNode).id : (e.target as string);
+          if (srcId === cur && !depthMap.has(tgtId)) {
+            depthMap.set(tgtId, depth + 1);
+            // VP-level nodes (depth 1) start their own branch; everyone below inherits it
+            branchMap.set(tgtId, depth === 0 ? tgtId : (branchMap.get(cur) ?? tgtId));
+            queue.push(tgtId);
+          }
+        });
+      }
+    }
+
+    // Y target per depth: CEO at top, ICs at bottom (wide spacing for clarity)
+    const depthYTarget: Record<number, number> = { 0: -600, 1: -370, 2: -110, 3: 180, 4: 430 };
+
+    // X target per VP-branch: spread branches evenly with generous spacing
+    const vpBranches = [...new Set(branchMap.values())];
+    const xSpacing = 650;
+    const branchXTarget = new Map<string, number>();
+    vpBranches.forEach((vpId, i) => {
+      branchXTarget.set(vpId, (i - (vpBranches.length - 1) / 2) * xSpacing);
+    });
+
     const sim = forceSimulation<GraphNode>(nodes)
-      .force("link", forceLink<GraphNode, GraphEdge>(filteredEdges).id((d) => d.id).distance(110).strength(0.4))
-      .force("charge", forceManyBody().strength(-380))
-      .force("center", forceCenter(0, 0))
+      .force("link", forceLink<GraphNode, GraphEdge>(filteredEdges).id((d) => d.id).distance(90).strength((e) => {
+        // Weaken reporting-edge link pull so hierarchy forces dominate
+        const edge = e as GraphEdge;
+        return edge.label === "→" ? 0.15 : 0.4;
+      }))
+      .force("charge", forceManyBody().strength(-280))
+      .force("center", forceCenter(0, 0).strength(0.02))
       .force("collide", forceCollide<GraphNode>((d) => {
         const cfg = NODE_CONFIG[d.type] ?? NODE_CONFIG.tool;
-        return cfg.radius + 22;
+        return cfg.radius + 20;
       }))
-      .alphaDecay(0.028);
+      // Vertical hierarchy: strongly push each person to their depth row
+      .force("hier-y", forceY<GraphNode>((d) => {
+        if (d.type !== "person") return 0;
+        const depth = depthMap.get(d.id) ?? 3;
+        return depthYTarget[Math.min(depth, 4)] ?? 400;
+      }).strength((d) => (d.type === "person" ? 0.9 : 0.0)))
+      // Horizontal grouping: cluster each person into their VP-branch column
+      .force("hier-x", forceX<GraphNode>((d) => {
+        if (d.type !== "person") return 0;
+        const branch = branchMap.get(d.id);
+        if (!branch) return 0; // CEO stays near center
+        return branchXTarget.get(branch) ?? 0;
+      }).strength((d) => {
+        if (d.type !== "person") return 0;
+        const depth = depthMap.get(d.id) ?? 3;
+        return depth === 0 ? 0 : depth === 1 ? 0.12 : 0.55;
+      }))
+      .alphaDecay(0.02);
 
     sim.on("end", () => {
       simSettledRef.current = true;
-      draw(); // final draw once settled
+      // Auto-fit: zoom + pan so all person nodes are visible
+      const canvas = canvasRef.current;
+      if (canvas && depthMap.size > 0) {
+        const personNds = nodesRef.current.filter((n) => n.type === "person" && n.x != null && n.y != null);
+        if (personNds.length > 0) {
+          const xs = personNds.map((n) => n.x!);
+          const ys = personNds.map((n) => n.y!);
+          const minX = Math.min(...xs), maxX = Math.max(...xs);
+          const minY = Math.min(...ys), maxY = Math.max(...ys);
+          const pad = 80;
+          const scaleX = (canvas.width - pad * 2) / (maxX - minX || 1);
+          const scaleY = (canvas.height - pad * 2) / (maxY - minY || 1);
+          const newZoom = Math.min(scaleX, scaleY, 0.9);
+          zoomRef.current = newZoom;
+          offsetRef.current = {
+            x: -((minX + maxX) / 2) * newZoom,
+            y: -((minY + maxY) / 2) * newZoom,
+          };
+        }
+      }
+      draw();
     });
+
+    // Start zoomed out so the hierarchy is visible while settling
+    zoomRef.current = 0.45;
+    offsetRef.current = { x: 0, y: 60 };
 
     simRef.current = sim;
     nodesRef.current = nodes;
