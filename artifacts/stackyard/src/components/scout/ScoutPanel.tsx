@@ -179,7 +179,7 @@ export function ScoutPanel({ insights, onClose, className = "", embedded = false
                         <Link key={p.id} href={`/product/${p.slug}`}>
                           <div className="flex items-center gap-3 p-3 rounded-xl border border-border/50 bg-card/50 hover:bg-card/80 hover:border-primary/40 transition-all cursor-pointer group">
                             {p.logoUrl ? (
-                              <img src={p.logoUrl} alt={p.name} className="w-7 h-7 rounded-lg bg-white/10 p-1 object-contain" />
+                              <img src={p.logoUrl} alt={p.name} className="w-7 h-7 rounded-lg bg-white p-1 object-contain" />
                             ) : (
                               <div className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
                                 {p.name[0]}

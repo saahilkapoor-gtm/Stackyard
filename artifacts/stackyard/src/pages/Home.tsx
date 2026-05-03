@@ -122,9 +122,9 @@ export default function Home() {
                   <Link href={`/product/${product.slug}`}>
                     <div className="group bg-card hover:bg-card/80 border border-border hover:border-border/80 rounded-xl p-5 cursor-pointer transition-colors h-full flex flex-col gap-3">
                       <div className="flex items-start justify-between">
-                        <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center overflow-hidden shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0 p-1.5">
                           {product.logoUrl
-                            ? <img src={product.logoUrl} alt={product.name} className="w-5 h-5 object-contain" />
+                            ? <img src={product.logoUrl} alt={product.name} className="w-full h-full object-contain" />
                             : <Box className="w-4 h-4 text-muted-foreground" />
                           }
                         </div>

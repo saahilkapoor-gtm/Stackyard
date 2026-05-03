@@ -46,12 +46,13 @@ export default function NodeDetail() {
               </Link>
               <div className="flex items-center gap-4 mb-4">
                 <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                  node.logoUrl ? 'bg-white p-1.5' :
                   node.type === 'tool' ? 'bg-primary/20 text-primary' :
                   node.type === 'team' ? 'bg-blue-500/20 text-blue-500' :
                   'bg-amber-500/20 text-amber-500'
                 }`}>
                   {node.logoUrl ? (
-                    <img src={node.logoUrl} alt={node.label} className="w-8 h-8 object-contain" />
+                    <img src={node.logoUrl} alt={node.label} className="w-full h-full object-contain" />
                   ) : (
                     <span className="font-bold text-xl font-display">{node.label[0]}</span>
                   )}

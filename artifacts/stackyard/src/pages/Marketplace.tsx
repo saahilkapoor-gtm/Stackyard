@@ -34,9 +34,9 @@ function ProductCard({ product, compact }: { product: Product; compact?: boolean
         <div className="p-4 flex-1 flex flex-col gap-2.5">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shrink-0 p-1">
                 {product.logoUrl
-                  ? <img src={product.logoUrl} alt={product.name} className="w-5 h-5 object-contain" />
+                  ? <img src={product.logoUrl} alt={product.name} className="w-full h-full object-contain" />
                   : <Box className="w-4 h-4 text-muted-foreground" />
                 }
               </div>
