@@ -1004,7 +1004,9 @@ export default function Brain() {
 
     // ── Edges ──
     if (showEdges) {
+      // Pass 1: non-reporting edges (tool usage, membership, etc.)
       edges.forEach((e) => {
+        if (e.label === "→") return; // drawn in pass 2
         const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
         const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
         if (!src || !tgt || src.x == null || tgt.x == null) return;
@@ -1013,20 +1015,20 @@ export default function Brain() {
 
         let alpha: number;
         if (dept) {
-          alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (e.active ? 0.65 : 0.2) : 0.025;
+          alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (e.active ? 0.55 : 0.15) : 0.02;
         } else {
-          alpha = focusId ? (isConnected ? 0.65 : 0.04) : (e.active ? 0.32 : 0.1);
+          alpha = focusId ? (isConnected ? 0.6 : 0.03) : (e.active ? 0.22 : 0.07);
         }
 
         ctx.beginPath();
         ctx.moveTo(src.x!, src.y!);
         ctx.lineTo(tgt.x!, tgt.y!);
         ctx.strokeStyle = e.active ? `rgba(124,92,255,${alpha})` : `rgba(100,110,135,${alpha})`;
-        ctx.lineWidth = isConnected && e.active ? 2 : 1;
+        ctx.lineWidth = isConnected && e.active ? 1.5 : 0.8;
         ctx.stroke();
 
         // Edge label
-        if (isConnected && e.label && e.active && alpha > 0.3 && e.label !== "→") {
+        if (isConnected && e.label && e.active && alpha > 0.3) {
           const mx = (src.x! + tgt.x!) / 2;
           const my = (src.y! + tgt.y!) / 2;
           ctx.font = "8px Inter, sans-serif";
@@ -1037,8 +1039,7 @@ export default function Brain() {
 
         // Particle on active connected edges
         if (e.active && isConnected && alpha > 0.3) {
-          // "→" edges are manager→report, so reverse the particle so it flows report→manager
-          const t = e.label === "→" ? 1 - particleRef.current : particleRef.current;
+          const t = particleRef.current;
           const px = src.x! + (tgt.x! - src.x!) * t;
           const py = src.y! + (tgt.y! - src.y!) * t;
           ctx.beginPath();
@@ -1046,6 +1047,45 @@ export default function Brain() {
           ctx.fillStyle = "rgba(124,92,255,0.9)";
           ctx.shadowColor = "#7C5CFF";
           ctx.shadowBlur = 8;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      });
+
+      // Pass 2: reporting edges ("→") — always rendered on top, bright and thick
+      edges.forEach((e) => {
+        if (e.label !== "→") return;
+        const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
+        const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
+        if (!src || !tgt || src.x == null || tgt.x == null) return;
+
+        const isConnected = focusId ? (src.id === focusId || tgt.id === focusId || neighborIds.has(src.id) || neighborIds.has(tgt.id)) : true;
+
+        let alpha: number;
+        if (dept) {
+          alpha = (deptNodeIds!.has(src.id) && deptNodeIds!.has(tgt.id)) ? 0.75 : 0.04;
+        } else {
+          alpha = focusId ? (isConnected ? 0.9 : 0.05) : 0.55;
+        }
+
+        // Draw a glowing reporting line
+        ctx.beginPath();
+        ctx.moveTo(src.x!, src.y!);
+        ctx.lineTo(tgt.x!, tgt.y!);
+        ctx.strokeStyle = `rgba(160,130,255,${alpha})`;
+        ctx.lineWidth = focusId && isConnected ? 2.5 : 1.8;
+        ctx.stroke();
+
+        // Particle: flows from report (tgt) → manager (src)
+        if (alpha > 0.2) {
+          const t = 1 - particleRef.current;
+          const px = src.x! + (tgt.x! - src.x!) * t;
+          const py = src.y! + (tgt.y! - src.y!) * t;
+          ctx.beginPath();
+          ctx.arc(px, py, 3, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(200,180,255,${Math.min(alpha + 0.1, 1)})`;
+          ctx.shadowColor = "#a78bfa";
+          ctx.shadowBlur = 10;
           ctx.fill();
           ctx.shadowBlur = 0;
         }
