@@ -1035,7 +1035,8 @@ export default function Brain() {
 
         // Particle on active connected edges
         if (e.active && isConnected && alpha > 0.3) {
-          const t = particleRef.current;
+          // "→" edges are manager→report, so reverse the particle so it flows report→manager
+          const t = e.label === "→" ? 1 - particleRef.current : particleRef.current;
           const px = src.x! + (tgt.x! - src.x!) * t;
           const py = src.y! + (tgt.y! - src.y!) * t;
           ctx.beginPath();
