@@ -38,6 +38,7 @@ interface GraphEdge extends SimulationLinkDatum<GraphNode> {
   label?: string;
   active: boolean;
   strength?: number;
+  metadata?: Record<string, unknown>;
 }
 
 interface SelectedNode {
@@ -602,7 +603,7 @@ function OrgChartView({ personNodes }: { personNodes: GraphNode[] }) {
   // Executive row: CEO + direct reports
   const executives: OrgPerson[] = [
     { id: "p-sarah", name: "Sarah Chen", role: "CEO & Co-Founder", dept: null, headcount: 200, reports: [] },
-    ...ORG_TREE.reports,
+    ...(ORG_TREE.reports ?? []),
   ];
 
   return (
@@ -920,6 +921,7 @@ export default function Brain() {
   const simRef = useRef<ReturnType<typeof forceSimulation<GraphNode>> | null>(null);
   const animFrameRef = useRef<number>(0);
   const particleRef = useRef(0);
+  const dashOffsetRef = useRef(0);
 
   // State refs — avoids setState during tight loops (eliminates React re-render jitter)
   const zoomRef = useRef(1);
@@ -1001,12 +1003,14 @@ export default function Brain() {
       : null;
 
     particleRef.current = (particleRef.current + 0.005) % 1;
+    dashOffsetRef.current = (dashOffsetRef.current + 0.5) % 20;
 
     // ── Edges ──
     if (showEdges) {
-      // Pass 1: non-reporting edges (tool usage, membership, etc.)
+      // Pass 1: non-reporting, non-integration edges (tool usage, membership, etc.)
       edges.forEach((e) => {
         if (e.label === "→") return; // drawn in pass 2
+        if (e.label === "integrates") return; // drawn in pass 3
         const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
         const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
         if (!src || !tgt || src.x == null || tgt.x == null) return;
@@ -1089,6 +1093,58 @@ export default function Brain() {
           ctx.fill();
           ctx.shadowBlur = 0;
         }
+      });
+
+      // Pass 3: tool-to-tool integration edges — animated dashed lines
+      edges.forEach((e) => {
+        if (e.label !== "integrates") return;
+        const src = typeof e.source === "object" ? e.source as GraphNode : nodes.find((n) => n.id === e.source);
+        const tgt = typeof e.target === "object" ? e.target as GraphNode : nodes.find((n) => n.id === e.target);
+        if (!src || !tgt || src.x == null || tgt.x == null) return;
+
+        const meta = e.metadata as { criticality?: string } | undefined;
+        const isCritical = meta?.criticality === "critical";
+        const isConnected = focusId ? (src.id === focusId || tgt.id === focusId) : true;
+
+        let alpha: number;
+        if (dept) {
+          alpha = (deptNodeIds!.has(src.id) || deptNodeIds!.has(tgt.id)) ? (isCritical ? 0.65 : 0.4) : 0.03;
+        } else {
+          alpha = focusId ? (isConnected ? 0.85 : 0.04) : (isCritical ? 0.42 : 0.22);
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(src.x!, src.y!);
+        ctx.lineTo(tgt.x!, tgt.y!);
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -dashOffsetRef.current;
+        ctx.strokeStyle = isCritical ? `rgba(94,234,212,${alpha})` : `rgba(100,180,255,${alpha})`;
+        ctx.lineWidth = isCritical ? 1.8 : 1.2;
+        if (isCritical && alpha > 0.3) {
+          ctx.shadowColor = "#5EEAD4";
+          ctx.shadowBlur = 7;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.shadowBlur = 0;
+
+        // Small arrow-dot at target end to show direction
+        if (alpha > 0.25) {
+          const dx = tgt.x! - src.x!;
+          const dy = tgt.y! - src.y!;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0) {
+            const tgtCfg = NODE_CONFIG[tgt.type] ?? NODE_CONFIG.tool;
+            const arrX = tgt.x! - (dx / dist) * (tgtCfg.radius + 4);
+            const arrY = tgt.y! - (dy / dist) * (tgtCfg.radius + 4);
+            ctx.beginPath();
+            ctx.arc(arrX, arrY, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = isCritical ? `rgba(94,234,212,${alpha})` : `rgba(100,180,255,${alpha})`;
+            ctx.fill();
+          }
+        }
+        ctx.restore();
       });
     }
 
@@ -1185,12 +1241,8 @@ export default function Brain() {
     if (animFrameRef.current) return;
     const loop = () => {
       draw();
-      const stillRunning = !simSettledRef.current || interactingRef.current;
-      if (stillRunning) {
-        animFrameRef.current = requestAnimationFrame(loop);
-      } else {
-        animFrameRef.current = 0;
-      }
+      // Always keep running for dash animation; integration edges need continuous RAF
+      animFrameRef.current = requestAnimationFrame(loop);
     };
     animFrameRef.current = requestAnimationFrame(loop);
   }, [draw]);
@@ -1482,6 +1534,73 @@ export default function Brain() {
 
   const showDeptPanel = !!deptFilter && !selectedNode;
   const showNodePanel = !!selectedNode;
+
+  // ─── Rich panel data computed from graph ──────────────────────────────────
+  const panelData = useMemo(() => {
+    if (!selectedNode || !graphData) return null;
+    const allNodes = graphData.nodes as GraphNode[];
+    const allEdges = graphData.edges as GraphEdge[];
+    const nodeId = selectedNode.id;
+
+    const getSrcId = (e: GraphEdge) => typeof e.source === "object" ? (e.source as GraphNode).id : e.source as string;
+    const getTgtId = (e: GraphEdge) => typeof e.target === "object" ? (e.target as GraphNode).id : e.target as string;
+    const getNode = (id: string) => allNodes.find((n) => n.id === id);
+
+    const edgesFrom = allEdges.filter((e) => getSrcId(e) === nodeId);
+    const edgesTo   = allEdges.filter((e) => getTgtId(e) === nodeId);
+
+    if (selectedNode.type === "person") {
+      const managerEdge = edgesTo.find((e) => e.label === "→");
+      const manager = managerEdge ? getNode(getSrcId(managerEdge)) ?? null : null;
+      const reports = edgesFrom.filter((e) => e.label === "→").map((e) => getNode(getTgtId(e))).filter(Boolean) as GraphNode[];
+      const teamEdge = edgesFrom.find((e) => e.label === "leads" || e.label === "member");
+      const team = teamEdge ? getNode(getTgtId(teamEdge)) ?? null : null;
+      const ownedTools = allNodes.filter((n) => n.type === "tool" && (n.metadata as Record<string,unknown>)?.ownerPersonId === nodeId);
+      return { kind: "person" as const, manager, reports, team, ownedTools };
+    }
+
+    if (selectedNode.type === "tool") {
+      const usageEdges = edgesTo.filter((e) => e.label === "uses" || e.label === "manages");
+      const usingTeams = usageEdges.map((e) => getNode(getSrcId(e))).filter(Boolean) as GraphNode[];
+      const integEdges = allEdges.filter((e) => e.label === "integrates");
+      const sendsTo    = integEdges.filter((e) => getSrcId(e) === nodeId).map((e) => ({ node: getNode(getTgtId(e))!, edge: e })).filter((d) => d.node);
+      const receivesFrom = integEdges.filter((e) => getTgtId(e) === nodeId).map((e) => ({ node: getNode(getSrcId(e))!, edge: e })).filter((d) => d.node);
+      const workflows = allEdges.filter((e) => e.label === "uses" && getTgtId(e) === nodeId).map((e) => getNode(getSrcId(e))).filter((n) => n?.type === "workflow") as GraphNode[];
+      return { kind: "tool" as const, usingTeams, sendsTo, receivesFrom, workflows };
+    }
+
+    if (selectedNode.type === "workflow") {
+      const meta = selectedNode.metadata as Record<string, unknown>;
+      const steps = (meta?.steps ?? []) as Array<{ n: number; title: string; toolId: string; team: string; duration: string }>;
+      const owner = meta?.owner as string | undefined;
+      const trigger = meta?.trigger as string | undefined;
+      const outcome = meta?.outcome as string | undefined;
+      return { kind: "workflow" as const, steps, owner, trigger, outcome };
+    }
+
+    if (selectedNode.type === "team") {
+      const memberEdges = edgesTo.filter((e) => e.label === "member" || e.label === "leads");
+      const members = memberEdges.map((e) => getNode(getSrcId(e))).filter(Boolean) as GraphNode[];
+      const toolEdges = edgesFrom.filter((e) => e.label === "uses" || e.label === "manages");
+      const tools = toolEdges.map((e) => getNode(getTgtId(e))).filter(Boolean) as GraphNode[];
+      return { kind: "team" as const, members, tools };
+    }
+
+    return null;
+  }, [selectedNode, graphData]);
+
+  // Criticality badge config
+  const CRIT_CONFIG: Record<string, { label: string; color: string }> = {
+    core:         { label: "Core",      color: "#5EEAD4" },
+    important:    { label: "Important", color: "#7C5CFF" },
+    optional:     { label: "Optional",  color: "#64748b" },
+    nice_to_have: { label: "Nice-to-have", color: "#64748b" },
+  };
+
+  // Integration type labels
+  const INTEG_TYPE_LABEL: Record<string, string> = {
+    api: "API", webhook: "Webhook", data_sync: "Data sync", sso: "SSO", embed: "Embed",
+  };
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
@@ -1813,7 +1932,7 @@ export default function Brain() {
               )}
             </AnimatePresence>
 
-            {/* Node detail sidebar */}
+            {/* Node detail sidebar — type-specific panels */}
             <AnimatePresence>
               {showNodePanel && selectedNode && (
                 <motion.aside
@@ -1822,91 +1941,472 @@ export default function Brain() {
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: 320, opacity: 0 }}
                   transition={{ type: "spring", stiffness: 380, damping: 36 }}
-                  className="w-72 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
+                  className="w-80 border-l border-border/50 bg-background/95 backdrop-blur-xl overflow-y-auto shrink-0"
                 >
                   <div className="p-5 space-y-4">
+                    {/* ── Universal header ── */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: (NODE_CONFIG[selectedNode.type] ?? NODE_CONFIG.tool).color + "22" }}
+                          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: (NODE_CONFIG[selectedNode.type] ?? NODE_CONFIG.tool).color + "20" }}
                         >
                           <span style={{ color: (NODE_CONFIG[selectedNode.type] ?? NODE_CONFIG.tool).color }}>
-                            {selectedNode.type === "tool" ? <Wrench className="w-4 h-4" /> :
-                             selectedNode.type === "team" || selectedNode.type === "person" ? <Users className="w-4 h-4" /> :
-                             selectedNode.type === "workflow" ? <GitBranch className="w-4 h-4" /> :
-                             selectedNode.type === "document" ? <FileText className="w-4 h-4" /> :
+                            {selectedNode.type === "tool"     ? <Wrench className="w-4 h-4" />    :
+                             selectedNode.type === "person"   ? <User className="w-4 h-4" />       :
+                             selectedNode.type === "team"     ? <Users className="w-4 h-4" />      :
+                             selectedNode.type === "workflow" ? <GitBranch className="w-4 h-4" />  :
+                             selectedNode.type === "document" ? <FileText className="w-4 h-4" />   :
                              <Folder className="w-4 h-4" />}
                           </span>
                         </div>
-                        <div>
-                          <h3 className="font-semibold text-sm text-foreground">{selectedNode.label}</h3>
-                          <p className="text-[10px] text-muted-foreground capitalize">
-                            {TYPE_LABELS[selectedNode.type] ?? selectedNode.type} · {DEPT_FULL[selectedNode.group] ?? selectedNode.group}
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-sm text-foreground leading-tight">{selectedNode.label}</h3>
+                          <p className="text-[10px] text-muted-foreground capitalize mt-0.5">
+                            {TYPE_LABELS[selectedNode.type] ?? selectedNode.type}
+                            {selectedNode.type === "person" && selectedNode.metadata?.role ? ` · ${selectedNode.metadata.role as string}` : ""}
+                            {selectedNode.type === "tool" && selectedNode.metadata?.category ? ` · ${selectedNode.metadata.category as string}` : ""}
+                            {selectedNode.type === "workflow" && selectedNode.metadata?.frequency ? ` · ${selectedNode.metadata.frequency as string}` : ""}
                           </p>
                         </div>
                       </div>
-                      <button onClick={closePanel} className="p-1 hover:bg-muted rounded-md transition-colors">
+                      <button onClick={closePanel} className="p-1.5 hover:bg-muted rounded-lg transition-colors shrink-0">
                         <X className="w-3.5 h-3.5 text-muted-foreground" />
                       </button>
                     </div>
 
-                    {/* Metadata */}
-                    {selectedNode.metadata && Object.keys(selectedNode.metadata).length > 0 && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {Object.entries(selectedNode.metadata).map(([k, v]) => {
-                          if (k === "logoUrl" || k === "tools" || Array.isArray(v)) return null;
-                          return (
-                            <div key={k} className="rounded-lg border border-border/50 p-2.5">
-                              <p className="text-[9px] text-muted-foreground capitalize mb-0.5">{k.replace(/([A-Z])/g, " $1")}</p>
-                              <p className="text-xs font-medium text-foreground truncate">{String(v)}</p>
+                    {/* ═══════════════════════════════════════════════════════
+                        PERSON panel
+                    ════════════════════════════════════════════════════════ */}
+                    {selectedNode.type === "person" && panelData?.kind === "person" && (() => {
+                      const { manager, reports, team, ownedTools } = panelData;
+                      const deptColor = DEPT_CONFIG[selectedNode.group]?.color ?? "#7C5CFF";
+                      const expertise = selectedNode.metadata?.expertise as string[] | undefined;
+                      const bio       = selectedNode.metadata?.bio as string | undefined;
+                      return (
+                        <>
+                          {/* Bio */}
+                          {bio && <p className="text-xs text-muted-foreground leading-relaxed">{bio}</p>}
+
+                          {/* Team badge */}
+                          {team && (
+                            <div className="flex items-center gap-2 p-2.5 rounded-xl border border-border/50 bg-card/50">
+                              <div className="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style={{ background: deptColor + "22" }}>
+                                <Users className="w-3 h-3" style={{ color: deptColor }} />
+                              </div>
+                              <div>
+                                <p className="text-[9px] text-muted-foreground">Team</p>
+                                <p className="text-xs font-medium text-foreground">{team.label}</p>
+                              </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                          )}
 
-                    {/* Tools list if person */}
-                    {selectedNode.type === "person" && Array.isArray(selectedNode.metadata?.tools) && (
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">Tools used</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(selectedNode.metadata!.tools as string[]).map((t) => (
-                            <span key={t} className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 capitalize">{t}</span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                          {/* Manager */}
+                          {manager && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Reports to</p>
+                              <button
+                                onClick={() => {
+                                  const n = nodesRef.current.find((x) => x.id === manager.id);
+                                  if (n) { selectedIdRef.current = n.id; setSelectedNode({ id: n.id, label: n.label, type: n.type, group: n.group, metadata: n.metadata, connections: [] }); }
+                                }}
+                                className="w-full flex items-center gap-2.5 p-2.5 rounded-xl border border-border/50 bg-card/50 hover:bg-muted/40 transition-colors text-left"
+                              >
+                                <div className="w-7 h-7 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+                                  style={{ background: DEPT_CONFIG[manager.group]?.color ?? "#7C5CFF" }}>
+                                  {manager.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                                </div>
+                                <div>
+                                  <p className="text-xs font-medium text-foreground">{manager.label}</p>
+                                  <p className="text-[10px] text-muted-foreground">{manager.metadata?.role as string}</p>
+                                </div>
+                              </button>
+                            </div>
+                          )}
 
-                    {/* Tool actions */}
-                    {selectedNode.type === "tool" && (
-                      <div className="flex flex-col gap-2">
-                        <Link href={`/product/${selectedNode.id.replace("t-", "")}`}>
-                          <Button size="sm" className="w-full" variant="outline">View in Marketplace</Button>
-                        </Link>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={requestedTools.has(selectedNode.id) ? "ghost" : "default"}
-                          onClick={() => setRequestedTools((prev) => new Set([...prev, selectedNode.id]))}
-                          disabled={requestedTools.has(selectedNode.id)}
-                        >
-                          {requestedTools.has(selectedNode.id) ? "Access Requested ✓" : "Request Access"}
-                        </Button>
-                      </div>
-                    )}
+                          {/* Direct reports */}
+                          {reports.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">
+                                Direct reports ({reports.length})
+                              </p>
+                              <div className="space-y-1">
+                                {reports.slice(0, 8).map((r) => (
+                                  <button
+                                    key={r.id}
+                                    onClick={() => { selectedIdRef.current = r.id; setSelectedNode({ id: r.id, label: r.label, type: r.type, group: r.group, metadata: r.metadata, connections: [] }); }}
+                                    className="w-full flex items-center gap-2 p-2 rounded-lg hover:bg-muted/40 transition-colors text-left"
+                                  >
+                                    <div className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-bold text-white shrink-0"
+                                      style={{ background: DEPT_CONFIG[r.group]?.color ?? "#7C5CFF" }}>
+                                      {r.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-[10px] font-medium text-foreground truncate">{r.label}</p>
+                                      <p className="text-[9px] text-muted-foreground truncate">{r.metadata?.role as string}</p>
+                                    </div>
+                                  </button>
+                                ))}
+                                {reports.length > 8 && <p className="text-[10px] text-muted-foreground px-2">+{reports.length - 8} more</p>}
+                              </div>
+                            </div>
+                          )}
 
-                    {/* Connections */}
-                    {selectedNode.connections.length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">
-                          Connected to ({selectedNode.connections.length})
-                        </p>
-                        <div className="flex flex-wrap gap-1">
-                          {selectedNode.connections.map((c) => (
-                            <span key={c} className="text-[10px] px-2 py-0.5 rounded-full bg-muted/60 text-muted-foreground border border-border/40">{c}</span>
-                          ))}
-                        </div>
+                          {/* Expertise chips */}
+                          {expertise && expertise.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Expertise</p>
+                              <div className="flex flex-wrap gap-1">
+                                {expertise.map((ex) => (
+                                  <span key={ex} className="text-[10px] px-2 py-0.5 rounded-full border bg-primary/8 text-primary border-primary/20">{ex}</span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Owned tools */}
+                          {ownedTools.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Owns tools</p>
+                              <div className="flex flex-wrap gap-1">
+                                {ownedTools.map((t) => (
+                                  <button
+                                    key={t.id}
+                                    onClick={() => { selectedIdRef.current = t.id; setSelectedNode({ id: t.id, label: t.label, type: t.type, group: t.group, metadata: t.metadata, connections: [] }); }}
+                                    className="text-[10px] px-2 py-0.5 rounded-full border border-border/50 bg-muted/50 text-muted-foreground hover:text-foreground hover:border-primary/30 transition-colors"
+                                  >
+                                    {t.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    {/* ═══════════════════════════════════════════════════════
+                        TOOL panel
+                    ════════════════════════════════════════════════════════ */}
+                    {selectedNode.type === "tool" && panelData?.kind === "tool" && (() => {
+                      const { usingTeams, sendsTo, receivesFrom, workflows } = panelData;
+                      const meta = selectedNode.metadata as Record<string, unknown>;
+                      const criticality = meta?.criticality as string | undefined;
+                      const critCfg = criticality ? CRIT_CONFIG[criticality] : null;
+                      return (
+                        <>
+                          {/* One-liner */}
+                          {meta?.oneLiner && <p className="text-xs text-muted-foreground leading-relaxed">{meta.oneLiner as string}</p>}
+
+                          {/* Stat row */}
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="rounded-xl border border-border/50 p-2.5 text-center">
+                              <p className="text-sm font-bold text-foreground">{meta.users as number}</p>
+                              <p className="text-[9px] text-muted-foreground mt-0.5">Users</p>
+                            </div>
+                            <div className="rounded-xl border border-border/50 p-2.5 text-center">
+                              <p className="text-sm font-bold text-foreground">{meta.seats as number}</p>
+                              <p className="text-[9px] text-muted-foreground mt-0.5">Seats</p>
+                            </div>
+                            <div className="rounded-xl border border-border/50 p-2.5 text-center">
+                              <p className="text-sm font-bold text-foreground truncate">{meta.spend as string}</p>
+                              <p className="text-[9px] text-muted-foreground mt-0.5">Spend</p>
+                            </div>
+                          </div>
+
+                          {/* Criticality + Owner */}
+                          <div className="flex items-center gap-2">
+                            {critCfg && (
+                              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full border"
+                                style={{ color: critCfg.color, borderColor: critCfg.color + "40", background: critCfg.color + "15" }}>
+                                {critCfg.label}
+                              </span>
+                            )}
+                            {!!meta?.owner && (
+                              <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                                <User className="w-2.5 h-2.5" />
+                                {meta.owner as string}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Teams using this tool */}
+                          {usingTeams.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Used by teams ({usingTeams.length})</p>
+                              <div className="flex flex-wrap gap-1">
+                                {usingTeams.map((t) => (
+                                  <span key={t.id} className="text-[10px] px-2 py-0.5 rounded-full border border-border/40 bg-muted/50 text-muted-foreground">{t.label}</span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Integration edges */}
+                          {(sendsTo.length > 0 || receivesFrom.length > 0) && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Integrations</p>
+                              <div className="space-y-1.5">
+                                {receivesFrom.map(({ node, edge }) => {
+                                  const em = edge.metadata as Record<string, unknown> | undefined;
+                                  const isCrit = em?.criticality === "critical";
+                                  return (
+                                    <div key={node.id} className="flex items-start gap-2 p-2 rounded-lg border border-border/40 bg-card/30">
+                                      <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ background: isCrit ? "#5EEAD422" : "#64748b22", color: isCrit ? "#5EEAD4" : "#64748b" }}>
+                                        ← {em?.integrationType ? INTEG_TYPE_LABEL[em.integrationType as string] ?? em.integrationType : ""}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-medium text-foreground">{node.label}</p>
+                                        <p className="text-[9px] text-muted-foreground leading-snug">{em?.flow as string}</p>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                                {sendsTo.map(({ node, edge }) => {
+                                  const em = edge.metadata as Record<string, unknown> | undefined;
+                                  const isCrit = em?.criticality === "critical";
+                                  return (
+                                    <div key={node.id} className="flex items-start gap-2 p-2 rounded-lg border border-border/40 bg-card/30">
+                                      <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ background: isCrit ? "#5EEAD422" : "#64748b22", color: isCrit ? "#5EEAD4" : "#64748b" }}>
+                                        → {em?.integrationType ? INTEG_TYPE_LABEL[em.integrationType as string] ?? em.integrationType : ""}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-medium text-foreground">{node.label}</p>
+                                        <p className="text-[9px] text-muted-foreground leading-snug">{em?.flow as string}</p>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Workflows */}
+                          {workflows.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Used in workflows</p>
+                              <div className="flex flex-wrap gap-1">
+                                {workflows.map((w) => (
+                                  <button key={w.id}
+                                    onClick={() => { selectedIdRef.current = w.id; setSelectedNode({ id: w.id, label: w.label, type: w.type, group: w.group, metadata: w.metadata, connections: [] }); }}
+                                    className="text-[10px] px-2 py-0.5 rounded-full border border-primary/25 bg-primary/8 text-primary hover:bg-primary/15 transition-colors">
+                                    {w.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Actions */}
+                          <div className="flex flex-col gap-2 pt-1">
+                            <Link href={`/product/${selectedNode.id.replace("t-", "")}`}>
+                              <Button size="sm" className="w-full" variant="outline">View in Marketplace</Button>
+                            </Link>
+                            <Button size="sm" className="w-full"
+                              variant={requestedTools.has(selectedNode.id) ? "ghost" : "default"}
+                              onClick={() => setRequestedTools((prev) => new Set([...prev, selectedNode.id]))}
+                              disabled={requestedTools.has(selectedNode.id)}>
+                              {requestedTools.has(selectedNode.id) ? "Access Requested ✓" : "Request Access"}
+                            </Button>
+                          </div>
+                        </>
+                      );
+                    })()}
+
+                    {/* ═══════════════════════════════════════════════════════
+                        WORKFLOW panel
+                    ════════════════════════════════════════════════════════ */}
+                    {selectedNode.type === "workflow" && panelData?.kind === "workflow" && (() => {
+                      const { steps, owner, trigger, outcome } = panelData;
+                      const grpColor = DEPT_CONFIG[selectedNode.group]?.color ?? "#7C5CFF";
+                      return (
+                        <>
+                          {/* Trigger + outcome */}
+                          {(trigger || outcome) && (
+                            <div className="space-y-2">
+                              {trigger && (
+                                <div className="flex gap-2 p-2.5 rounded-xl border border-border/40 bg-card/30">
+                                  <Zap className="w-3 h-3 text-yellow-400 shrink-0 mt-0.5" />
+                                  <div>
+                                    <p className="text-[9px] text-muted-foreground mb-0.5">Trigger</p>
+                                    <p className="text-[11px] text-foreground leading-snug">{trigger}</p>
+                                  </div>
+                                </div>
+                              )}
+                              {outcome && (
+                                <div className="flex gap-2 p-2.5 rounded-xl border border-border/40 bg-card/30">
+                                  <Radio className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" />
+                                  <div>
+                                    <p className="text-[9px] text-muted-foreground mb-0.5">Outcome</p>
+                                    <p className="text-[11px] text-foreground leading-snug">{outcome}</p>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Step timeline */}
+                          {steps.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-2">Steps ({steps.length})</p>
+                              <div className="space-y-0">
+                                {steps.map((step, i) => {
+                                  const toolNode = (graphData?.nodes as GraphNode[])?.find((n) => n.id === step.toolId);
+                                  const toolColor = toolNode ? (NODE_CONFIG[toolNode.type] ?? NODE_CONFIG.tool).color : grpColor;
+                                  const isLast = i === steps.length - 1;
+                                  return (
+                                    <div key={step.n} className="flex gap-3">
+                                      {/* Spine */}
+                                      <div className="flex flex-col items-center">
+                                        <div className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-bold text-white shrink-0" style={{ background: toolColor }}>
+                                          {step.n}
+                                        </div>
+                                        {!isLast && <div className="w-px flex-1 my-1" style={{ background: toolColor + "30" }} />}
+                                      </div>
+                                      {/* Content */}
+                                      <div className={`pb-${isLast ? "0" : "3"} min-w-0`}>
+                                        <p className="text-[10px] font-medium" style={{ color: toolColor }}>{toolNode?.label ?? step.toolId.replace("t-", "")}</p>
+                                        <p className="text-[11px] text-foreground leading-snug">{step.title}</p>
+                                        <p className="text-[9px] text-muted-foreground mt-0.5 flex items-center gap-1">
+                                          <Clock className="w-2.5 h-2.5" />
+                                          {step.duration} · {step.team}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Owner */}
+                          {owner && (
+                            <div className="flex items-center gap-1.5 pt-1 border-t border-border/30">
+                              <User className="w-3 h-3 text-muted-foreground" />
+                              <span className="text-[10px] text-muted-foreground">Owned by <span className="text-foreground font-medium">{owner}</span></span>
+                              {!!selectedNode.metadata?.frequency && (
+                                <span className="ml-auto text-[10px] text-muted-foreground flex items-center gap-1">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {selectedNode.metadata.frequency as string}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    {/* ═══════════════════════════════════════════════════════
+                        TEAM panel
+                    ════════════════════════════════════════════════════════ */}
+                    {selectedNode.type === "team" && panelData?.kind === "team" && (() => {
+                      const { members, tools } = panelData;
+                      const meta = selectedNode.metadata as Record<string, unknown>;
+                      const deptColor = DEPT_CONFIG[selectedNode.group]?.color ?? "#7C5CFF";
+                      return (
+                        <>
+                          {/* Stats */}
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-xl border border-border/50 p-2.5 text-center">
+                              <p className="text-sm font-bold text-foreground">{meta.headcount as number}</p>
+                              <p className="text-[9px] text-muted-foreground mt-0.5">People</p>
+                            </div>
+                            <div className="rounded-xl border border-border/50 p-2.5 text-center">
+                              <p className="text-sm font-bold text-foreground truncate">{meta.budget as string}</p>
+                              <p className="text-[9px] text-muted-foreground mt-0.5">Budget</p>
+                            </div>
+                          </div>
+
+                          {/* Team lead */}
+                          {meta.lead && (
+                            <div className="flex items-center gap-2 p-2.5 rounded-xl border border-border/50 bg-card/50">
+                              <div className="w-6 h-6 rounded-full flex items-center justify-center text-[8px] font-bold text-white shrink-0" style={{ background: deptColor }}>
+                                {(meta.lead as string).split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                              </div>
+                              <div>
+                                <p className="text-[9px] text-muted-foreground">Team lead</p>
+                                <p className="text-xs font-medium text-foreground">{meta.lead as string}</p>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Tools */}
+                          {tools.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Stack ({tools.length})</p>
+                              <div className="flex flex-wrap gap-1">
+                                {tools.map((t) => {
+                                  const crit = (t.metadata as Record<string,unknown>)?.criticality as string | undefined;
+                                  const cc = crit ? CRIT_CONFIG[crit] : null;
+                                  return (
+                                    <button key={t.id}
+                                      onClick={() => { selectedIdRef.current = t.id; setSelectedNode({ id: t.id, label: t.label, type: t.type, group: t.group, metadata: t.metadata, connections: [] }); }}
+                                      className="text-[10px] px-2 py-0.5 rounded-full border transition-colors"
+                                      style={{ color: cc?.color ?? "#7C5CFF", borderColor: (cc?.color ?? "#7C5CFF") + "40", background: (cc?.color ?? "#7C5CFF") + "10" }}>
+                                      {t.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Members */}
+                          {members.length > 0 && (
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">Members ({members.length})</p>
+                              <div className="space-y-1">
+                                {members.slice(0, 10).map((m) => (
+                                  <button key={m.id}
+                                    onClick={() => { selectedIdRef.current = m.id; setSelectedNode({ id: m.id, label: m.label, type: m.type, group: m.group, metadata: m.metadata, connections: [] }); }}
+                                    className="w-full flex items-center gap-2 p-2 rounded-lg hover:bg-muted/40 transition-colors text-left">
+                                    <div className="w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-bold text-white shrink-0" style={{ background: deptColor }}>
+                                      {m.label.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-[10px] font-medium text-foreground truncate">{m.label}</p>
+                                      <p className="text-[9px] text-muted-foreground truncate">{m.metadata?.role as string}</p>
+                                    </div>
+                                  </button>
+                                ))}
+                                {members.length > 10 && <p className="text-[10px] text-muted-foreground px-2">+{members.length - 10} more</p>}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    {/* ═══════════════════════════════════════════════════════
+                        DOCUMENT / PROJECT / fallback panel
+                    ════════════════════════════════════════════════════════ */}
+                    {!["person","tool","workflow","team"].includes(selectedNode.type) && (
+                      <div className="space-y-3">
+                        {selectedNode.metadata && (
+                          <div className="grid grid-cols-2 gap-2">
+                            {Object.entries(selectedNode.metadata).map(([k, v]) => {
+                              if (k === "logoUrl" || k === "tools" || k === "steps" || Array.isArray(v)) return null;
+                              return (
+                                <div key={k} className="rounded-xl border border-border/50 p-2.5">
+                                  <p className="text-[9px] text-muted-foreground capitalize mb-0.5">{k.replace(/([A-Z])/g, " $1")}</p>
+                                  <p className="text-xs font-medium text-foreground truncate">{String(v)}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {selectedNode.connections.length > 0 && (
+                          <div>
+                            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">
+                              Connected to ({selectedNode.connections.length})
+                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              {selectedNode.connections.map((c) => (
+                                <span key={c} className="text-[10px] px-2 py-0.5 rounded-full bg-muted/60 text-muted-foreground border border-border/40">{c}</span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

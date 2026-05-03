@@ -1,0 +1,535 @@
+# Replit Agent Prompt — Stackyard Brain v2
+
+> Rebuild and significantly extend the existing `/brain` page in the Stackyard codebase. This is a focused, surgical upgrade — do NOT touch other routes. Every existing route should keep working exactly as it does now.
+
+---
+
+## OPERATING MODE
+
+You are working on an existing Stackyard codebase. The user's complaint is specific:
+- The current Brain shows nodes but the relationships are flat — hovering a team just lights up "the whole sales team" with no understanding of who reports to whom or what they do
+- Clicking nodes doesn't reveal real, useful information
+- The visual design is generic; the user wants it to feel like Obsidian — but tailored for a company, not personal notes
+
+**Your job tonight:**
+1. Replace the flat node/edge model with a typed-relationship graph that captures the actual structure of a company
+2. Build a deep detail panel system so clicking any node teaches the user something
+3. Upgrade the visual design to feel like Obsidian's graph view — dark, glowing, clustered, alive
+4. Expand the seed data so Northwind Health is rich enough to actually demonstrate this
+
+**Hard rules:**
+- Touch only files inside `/app/brain`, `/components/brain/`, `/lib/brain/`, the database schema, and the seed data file
+- Do NOT change auth, marketplace, scout, or learning modules
+- Commit every 30 minutes with descriptive messages
+- Maintain `BRAIN_V2_LOG.md` with every meaningful change
+- If anything outside `/brain` breaks, revert and try a different approach
+
+---
+
+## PHASE 1 — Database schema upgrade
+
+The current schema treats every link as a generic edge. Replace it with **typed relationships** that capture how a company actually works.
+
+### New schema additions (Drizzle)
+
+```typescript
+// EXISTING (keep): companies, tools, teams, people, workflows
+// NEW: properly typed relationships with metadata
+
+// people now has reports-to and tools-used as separate concerns
+// Update people schema:
+people {
+  id, companyId, teamId, fullName, title, email,
+  managerId (uuid, nullable, foreign key → people.id),  // ← reports-to
+  startDate (date),
+  bio (text, short — 1-2 sentences),
+  expertise (text array — e.g., ["enterprise sales", "MEDDIC", "healthcare"])
+}
+
+// teams gets a hierarchy too
+teams {
+  id, companyId, name, function,
+  parentTeamId (uuid, nullable),  // teams can roll up (e.g., "AE Pod 1" rolls up to "Sales")
+  headCount, mission (text, short),
+  ownerPersonId (uuid)  // who runs this team
+}
+
+// tools get richer
+tools {
+  id, slug, name, category, oneLiner, pricingBand, demoUrl, logoColor,
+  vendor, vendorUrl, criticality ("core" | "important" | "optional"),
+  monthlyCost (numeric), seatCount (integer),
+  ownerPersonId (uuid),  // who owns this tool internally
+  ownerTeamId (uuid)
+}
+
+// integrations between tools — typed, not generic
+integrations {
+  id, companyId,
+  fromToolId (uuid), toToolId (uuid),
+  integrationType (enum: "api" | "webhook" | "sso" | "data_sync" | "manual_export"),
+  dataFlow (text — what data moves: "Closed-won deals from Salesforce → revenue events in Stripe"),
+  isActive (boolean), criticality ("critical" | "useful" | "nice_to_have"),
+  setupOwnerPersonId (uuid)
+}
+
+// workflows are now first-class with steps
+workflows {
+  id, companyId, name, slug,
+  description (text — what this workflow accomplishes),
+  triggerEvent (text — what kicks this off, e.g., "New lead enters Salesforce"),
+  outcome (text — what completion looks like, e.g., "Deal closed and revenue recognized in Stripe"),
+  cadence ("event_driven" | "daily" | "weekly" | "monthly" | "ad_hoc"),
+  ownerPersonId (uuid),
+  ownerTeamId (uuid),
+  documentationUrl (text, nullable)
+}
+
+// NEW: workflow steps — the actual flow
+workflow_steps {
+  id, workflowId, stepNumber (integer),
+  title, description (text),
+  toolId (uuid, nullable — which tool happens here),
+  responsibleTeamId (uuid, nullable),
+  responsiblePersonId (uuid, nullable),
+  inputFromStepId (uuid, nullable — explicit step dependency),
+  estimatedDurationMinutes (integer)
+}
+
+// NEW: tool ↔ team usage (not every tool is used by every team)
+tool_team_usage {
+  id, toolId, teamId,
+  usageIntensity ("primary" | "secondary" | "occasional"),
+  primaryUseCase (text — "Daily standups and project updates"),
+  seatsAllocated (integer)
+}
+
+// NEW: knowledge documents that anchor things
+knowledge_docs {
+  id, companyId, title, slug, summary (text),
+  ownerPersonId, ownerTeamId,
+  relatedToolIds (uuid array), relatedWorkflowIds (uuid array), relatedTeamIds (uuid array),
+  documentUrl (text), lastUpdated (timestamp)
+}
+```
+
+### Migration
+
+Generate a Drizzle migration that:
+1. Adds the new columns to `people`, `teams`, `tools`
+2. Adds the new tables (`workflow_steps`, `tool_team_usage`, `knowledge_docs`)
+3. Recreates the `integrations` table with the new typed structure
+4. Preserves existing data where possible (most existing rows can stay; new fields can be backfilled with sensible defaults)
+
+Run the migration. Verify it succeeded.
+
+**Commit milestone:** `Brain v2 Phase 1 — typed-relationship schema migration`
+
+---
+
+## PHASE 2 — Massively expanded seed data
+
+The current Northwind Health seed is too thin to demo the new system. Rebuild it with depth.
+
+### Northwind Health — full company seed
+
+A 200-person digital health company in NYC, Series C, $80M ARR.
+
+**Generate exactly:**
+
+**5 top-level teams (with sub-teams), 30+ people total:**
+
+1. **Engineering (45 people)**
+   - VP Engineering: Priya Shah (manager: CTO)
+   - Sub-teams: Platform (12), Application (15), Data (8), Infrastructure (10)
+   - Each sub-team has a manager, the manager reports to Priya
+   - Plausible engineer titles, real-feeling names
+
+2. **Product (12 people)**
+   - VP Product: Marcus Chen
+   - 4 PMs, each owning a product area, plus 4 designers, 3 researchers
+   - Marcus reports to CEO
+
+3. **Sales (28 people)**
+   - VP Sales: Tasha Brown
+   - Sub-teams: Enterprise AE Pod (8 AEs + manager), Mid-Market Pod (10 AEs + manager), SDR Team (5 + manager), Sales Engineering (3)
+   - Each pod manager reports to Tasha
+
+4. **Marketing (15 people)**
+   - VP Marketing: Diego Ramirez
+   - Sub-teams: Demand Gen (5), Product Marketing (4), Content (3), Ops (3)
+
+5. **Operations (10 people)**
+   - COO: James Patel (also reports to CEO)
+   - Sub-teams: Finance (3), People Ops (3), RevOps (4)
+
+Plus: **CEO** (Sarah Kim) at the top — VP-level people roll up to her.
+
+Total: ~110 people seeded with managerId populated correctly. (Doesn't need to be all 200 — 110 is enough to demonstrate hierarchy without overwhelming the graph.)
+
+**12 tools** (keep most existing, but expand metadata):
+
+| Tool | Category | Owner Team | Owner Person | Criticality | Cost/mo | Seats |
+|---|---|---|---|---|---|---|
+| Slack | Communication | Operations | James Patel | core | $3,500 | 200 |
+| Linear | Project Mgmt | Engineering | Priya Shah | core | $1,800 | 60 |
+| Salesforce | CRM | Sales | Tasha Brown | core | $14,000 | 50 |
+| HubSpot | Marketing | Marketing | Diego Ramirez | core | $4,500 | 15 |
+| Datadog | Observability | Engineering | (manager of Infra) | core | $8,000 | 30 |
+| AWS | Infrastructure | Engineering | (manager of Infra) | core | $42,000 | n/a |
+| Notion | Docs | Operations | James Patel | important | $1,200 | 200 |
+| Figma | Design | Product | Marcus Chen | important | $900 | 12 |
+| Stripe | Billing | Operations (Finance) | (Finance lead) | core | (revenue %) | n/a |
+| Snowflake | Data Warehouse | Engineering (Data) | (Data lead) | core | $12,000 | 25 |
+| Greenhouse | Recruiting | Operations (People) | (People lead) | important | $1,500 | 8 |
+| Okta | Identity / SSO | Engineering (Infra) | (Infra lead) | core | $2,400 | 200 |
+
+**tool_team_usage entries:**
+- Every team uses Slack and Notion (primary)
+- Sales uses Salesforce (primary), HubSpot (secondary), Slack
+- Marketing uses HubSpot (primary), Salesforce (secondary)
+- Engineering teams use Linear (primary), Datadog (primary for infra), Snowflake (primary for data team)
+- Etc — make this realistic, ~40 usage entries
+
+**Integrations (typed, ~18 of them):**
+- Salesforce → HubSpot (data_sync, "Marketing-qualified leads sync to Sales pipeline", critical)
+- Salesforce → Stripe (api, "Closed-won deals create subscription invoices", critical)
+- Slack ← Linear (webhook, "Issue updates posted to engineering channels", useful)
+- Slack ← Greenhouse (webhook, "New candidate stages alert recruiting channel", useful)
+- Datadog → AWS (api, "Infrastructure metrics ingested for monitoring", critical)
+- Notion ← Linear (api, "Engineering docs auto-updated from Linear cycles", useful)
+- Okta → all tools (sso, "Single sign-on for all employees", critical)
+- HubSpot → Snowflake (data_sync, "Marketing data piped to warehouse for analysis", useful)
+- Salesforce → Snowflake (data_sync, "Pipeline data piped to warehouse", critical)
+- Stripe → Snowflake (data_sync, "Revenue data piped to warehouse", critical)
+- … keep going to ~18 total
+
+**Workflows (6 fully fleshed out, each with 4-7 steps):**
+
+1. **"Lead to Closed-Won Deal"** — Sales-led
+   - Trigger: "New inbound lead in HubSpot"
+   - Outcome: "Deal closed-won in Salesforce, revenue recognized in Stripe"
+   - Owner: Tasha Brown (VP Sales)
+   - Steps: HubSpot lead capture → SDR qualification call → AE discovery in Salesforce → Demo with SE → Proposal → Close → Stripe subscription created
+
+2. **"Bug Report to Production Fix"** — Engineering-led
+   - Trigger: "Customer files bug in support portal"
+   - Outcome: "Fix deployed, customer notified"
+   - Owner: Priya Shah
+   - Steps: Bug filed → Triaged in Linear → Assigned to engineer → Fix written → Code review → Merged → Deployed via CI → Monitored in Datadog → Customer notified in Slack
+
+3. **"New Hire Onboarding"** — Ops/People-led
+   - Steps span Greenhouse → Okta → Slack → Notion → manager 1:1
+
+4. **"Quarterly Business Review"** — Cross-functional
+   - Steps span data pulled from Snowflake → analyzed by RevOps → presented to leadership in Notion
+
+5. **"Marketing Campaign Launch"**
+   - Steps span Notion brief → Figma assets → HubSpot campaign build → Salesforce campaign object → Slack announcement → Snowflake reporting
+
+6. **"Customer Renewal"**
+   - Steps span Salesforce health-score check → CSM outreach → Renewal discussion → Stripe contract update
+
+For each workflow, populate `workflow_steps` with proper toolId, responsibleTeamId, responsiblePersonId references and `inputFromStepId` so dependencies form a real chain.
+
+**Knowledge docs (~10):**
+- "Sales playbook" (owner: Tasha, related to: Salesforce, Lead-to-Won workflow)
+- "Engineering on-call runbook" (owner: Priya, related to: Datadog, Bug-to-Fix workflow)
+- "Brand guidelines" (owner: Diego, related to: Figma, Marketing Launch workflow)
+- "Pricing matrix" (owner: Sarah/CEO, related to: Stripe, Salesforce, Lead-to-Won)
+- "Onboarding handbook" (owner: People lead, related to: Greenhouse, Notion, Onboarding workflow)
+- … 5 more
+
+Write the seed in `lib/seed/northwind.ts` as one comprehensive function. Run it. Verify counts: 110+ people, 12 tools, 18+ integrations, 6 workflows with 30+ workflow_steps total, ~40 tool_team_usage rows, 10+ knowledge_docs.
+
+**Commit milestone:** `Brain v2 Phase 2 — Northwind Health deep seed (110 people, 6 workflows, full hierarchy)`
+
+---
+
+## PHASE 3 — The graph rewrite
+
+Replace the current Brain with a typed-edge graph that visually communicates relationships.
+
+### Library choice
+
+Continue using `react-force-graph-2d` BUT also install `d3-force` directly for custom force tuning. The 2D version performs better with 200+ nodes than the 3D version.
+
+### Graph data model in code
+
+Create `lib/brain/buildGraph.ts` that takes the company ID and produces:
+
+```typescript
+type GraphNode = {
+  id: string;
+  type: "person" | "team" | "tool" | "workflow" | "knowledge_doc";
+  label: string;
+  subtitle?: string;       // shown under label on hover
+  group: string;           // for clustering — "engineering", "sales", etc.
+  size: number;            // visual radius hint based on importance
+  color: string;           // base color
+  iconKey?: string;        // for tool logos / lucide icon names
+  metadata: Record<string, any>;  // raw entity for the detail panel
+}
+
+type GraphEdge = {
+  id: string;
+  source: string;
+  target: string;
+  type: "reports_to" | "manages" | "member_of" | "owns" | "uses" 
+      | "integrates_with" | "depends_on" | "step_in" | "documents";
+  label?: string;          // shown on hover (e.g., "Closed-won deals → Stripe")
+  weight: number;          // affects line thickness
+  isCritical?: boolean;    // critical edges glow
+  color?: string;          // override per type
+  animated?: boolean;      // dashed-flow animation
+}
+```
+
+The buildGraph function pulls from all the new tables and assembles a complete graph. It should produce roughly:
+- 110 person nodes
+- 12 team nodes (5 top + sub-teams)
+- 12 tool nodes
+- 6 workflow nodes
+- 10 knowledge doc nodes
+- ~250 edges of various types
+
+### Visual design — the Obsidian feel, but for a company
+
+**Canvas:**
+- Background: deep midnight `#0A0E1A` with a very subtle radial gradient at the center (`rgba(124, 92, 255, 0.04)` glow) — gives depth without being noisy
+- Edge of canvas fades to pure black for a "depth into space" feel
+
+**Node rendering:**
+- **People:** small circles, 8px radius, color = team color, white inner dot for "online" feel. Border 1px in `--border-strong`. Manager nodes are slightly larger (10px) and have a subtle ring around them.
+- **Teams:** rounded squares 24×24px, filled with team color at 20% opacity, 1.5px border at full color. Team name label visible at zoom > 0.7.
+- **Tools:** 18px circles with the tool's brand color. Inner glyph showing the first letter of the tool. A subtle outer glow ring scaled by criticality (core = bright glow, optional = no glow).
+- **Workflows:** diamond shape, 22px wide, in cyan `#5EEAD4` at 60% opacity, with a play-icon in center. Pulsing slowly.
+- **Knowledge docs:** small open-book icon, 14px, in `--ink-secondary`.
+
+**Edge rendering — this is what makes it Obsidian-quality:**
+
+Each edge type renders with its own visual treatment:
+
+- **`reports_to`**: thin solid line, `--ink-tertiary`, 1px, no animation. Subtle directional arrow at the manager end.
+- **`manages`**: same as reports_to but reversed direction (skip if `reports_to` already exists from the other side).
+- **`member_of`** (person → team): very faint dotted line, 0.5px, `--border-subtle`.
+- **`owns`** (person → tool/workflow): solid 1.5px line in `--accent-violet` at 50% opacity.
+- **`uses`** (team → tool): translucent ribbon-style line, weight scaled by usageIntensity (primary = 2px, secondary = 1.2px, occasional = 0.6px). Color: tool's color at 30% opacity.
+- **`integrates_with`** (tool → tool): **animated dashed line** showing data flow direction. Critical integrations glow (`--accent-cyan`, dash animation 3s loop). Useful integrations are solid no-glow. Implement the dash animation by drawing in canvas with `lineDashOffset` updated each frame.
+- **`step_in`** (workflow_step → workflow): subtle curved line connecting steps in sequence — implement as a soft Bezier curve.
+- **`depends_on`** (step → step): directional arrow, dashed.
+- **`documents`** (knowledge_doc → entity): faint dotted line in `--ink-tertiary`.
+
+### Clustering
+
+Tune the force simulation so nodes naturally cluster by team:
+- Use `d3.forceCluster` or implement a custom force that pulls people toward their team's centroid
+- Teams cluster around their parent team
+- Tools position themselves near the teams that primarily use them (compute weighted centroid from `tool_team_usage` primary entries)
+- Workflows hover near their owning team
+- Knowledge docs orbit their primary related entity
+
+The result: when zoomed out, you see 5 distinct "constellations" — Engineering, Product, Sales, Marketing, Operations — each glowing with its own team color, with tools floating between them based on shared usage, and workflows spanning across.
+
+### Hover behavior — relationship-aware
+
+This is what fixes the "lighting up the entire sales team" problem.
+
+When user hovers a node, the graph enters **focus mode**:
+
+- **All non-related nodes drop to 15% opacity.**
+- **Related nodes are highlighted at 100% opacity, but with different visual treatments based on relationship type:**
+  - **Direct reports / manager:** glow with a coral ring (`--accent-coral`)
+  - **Same team members:** kept at full opacity but no special treatment
+  - **Owned tools/workflows:** glow with violet ring (`--accent-violet`)
+  - **Used tools:** soft cyan ring
+  - **Documenting knowledge:** mint ring
+- **Edges between non-related nodes drop to 5% opacity.**
+- **Related edges remain visible AND show their label** in a small floating tooltip near the cursor (e.g., "reports to" / "owns since Mar 2024" / "primary user — 8 seats")
+
+Hover delay: 200ms before focus mode activates (so passing the cursor over a node doesn't constantly trigger).
+
+### Click behavior
+
+Clicking opens the detail panel (Phase 4). The clicked node gets a persistent highlight ring even after detail panel opens, so the user always knows what they're inspecting.
+
+### Top toolbar
+
+Above the graph (slim, 56px tall):
+- **Search bar** (left): fuzzy-searches all nodes, results dropdown shows type + name. Selecting jumps the camera to that node.
+- **Filter pills** (center): toggle visibility by node type (People / Teams / Tools / Workflows / Docs). When toggled off, those nodes fade out gracefully.
+- **View modes** (right): three icons for visualization modes:
+  - **Org mode** — emphasizes person/team hierarchy, dims tools/workflows
+  - **Stack mode** (default) — emphasizes tools and integrations
+  - **Flow mode** — emphasizes workflows, with steps animated
+- **Zoom controls** + a "fit to screen" button
+
+**Commit milestone:** `Brain v2 Phase 3 — typed graph render with Obsidian-grade visuals + relationship-aware hover`
+
+---
+
+## PHASE 4 — The detail panel system
+
+The current panel is generic. Replace it with **type-specific deep panels** that genuinely teach the user about the company.
+
+When a node is clicked, slide a panel in from the right (380px wide on desktop, full-screen sheet on mobile). The panel content varies dramatically by node type.
+
+### Panel: Person
+
+Top: avatar circle in team color, full name (Geist 600 24px), title (Inter 500 14px secondary), team name as a clickable pill.
+
+Sections:
+1. **Reports to** — small card showing the manager (clickable, jumps to that person)
+2. **Direct reports** — list of people who report to them (clickable list, each shows name + title)
+3. **Owns** — list of tools and workflows they own (each clickable)
+4. **Expertise** — chips of their expertise areas
+5. **Joined** — start date with "X years at Northwind" computed
+6. **Bio** — short text
+7. **Activity** (mocked) — recent things they've touched: "Updated Sales Playbook 3 days ago", "Deployed bug-fix workflow Tuesday"
+
+A "Focus on this person" button at the top that triggers a special focus mode showing only this person's network (their manager, reports, owned items, used tools).
+
+### Panel: Team
+
+Top: team name (Geist 600 24px), function tag, member count badge.
+
+Sections:
+1. **Mission** — short description
+2. **Owner** — the person who runs this team (clickable)
+3. **Members** — scrollable list grouped by role/sub-team. Each member row clickable.
+4. **Sub-teams** — if any, list with link to each sub-team
+5. **Tools used** — grouped by intensity (Primary / Secondary / Occasional). For each tool: tool name, primary use case, seats allocated.
+6. **Workflows owned** — list of workflows this team owns
+7. **Knowledge docs** — relevant docs
+
+A "Show only this team" button that filters the graph to just this team's people, tools, and workflows.
+
+### Panel: Tool
+
+Top: tool logo (colored circle with first letter), tool name, vendor link, criticality badge.
+
+Sections:
+1. **What it's for** — one-liner
+2. **Owner** — internal owner (person + team), clickable
+3. **Cost** — $X/mo, Y seats, $X per seat (computed)
+4. **Used by** — table of teams using it: team name, intensity (primary/secondary/occasional), use case, seats
+5. **Integrates with** — list of integrations grouped by direction (Sends data to: ... / Receives from: ...). For each: target tool, data type, criticality.
+6. **Part of these workflows** — list of workflows that use this tool, with "step X of N" indicator
+7. **Documentation** — links to relevant knowledge docs
+8. **Learning modules** — link to existing learning modules for this tool
+
+A "Find replacements" button that links to `/marketplace?category=[tool's category]` with a soft Scout integration nudge: "Scout can help you compare alternatives →"
+
+### Panel: Workflow — the most important new panel
+
+Top: workflow name (Geist 600 24px), trigger event in italic, cadence pill.
+
+Sections:
+1. **Trigger** — what kicks this off
+2. **Outcome** — what completion looks like
+3. **Owner** — owning person + team
+4. **The flow** — this is the showpiece. Render the workflow steps as a vertical numbered timeline:
+
+```
+●─── Step 1: New lead in HubSpot
+│    Owner: Marketing Ops · Tool: HubSpot · ~2 min
+│
+●─── Step 2: Lead scored and routed
+│    Owner: RevOps · Tool: HubSpot → Salesforce
+│
+●─── Step 3: SDR qualification call
+│    Owner: SDR Team · Tool: Salesforce · ~15 min
+│
+... etc
+```
+
+Each step:
+- Shows the tool used (with a small clickable icon)
+- Shows the responsible team and person (clickable)
+- Shows estimated duration
+- Click a step to focus the graph on that step's tool + people
+
+5. **Total estimated cycle time** — sum of all step durations
+6. **Cross-team handoffs** — count of how many teams the workflow touches
+7. **Documentation** — related knowledge docs
+
+A "Trace this workflow on the graph" button that animates the data flow path on the graph itself — sequentially highlighting each tool/person/team as the workflow steps light up.
+
+### Panel: Knowledge doc
+
+Top: title (Fraunces 28px), summary (Inter 16px secondary).
+
+Sections:
+1. **Owner** — clickable
+2. **Last updated** — date
+3. **Related to** — chips for related tools, workflows, teams
+4. **Open document** — button linking out
+
+---
+
+### Panel motion
+
+- Slide in from right edge (300ms ease-out) on click
+- Slide out (200ms ease-in) on close, click-outside, or Esc key
+- Panel has its own scroll independent of the graph
+- Close button (X) in top-right
+- "Pin" button (📌) — pinned panel stays visible even if user clicks another node (useful for comparing two things side-by-side, opens a second panel)
+
+**Commit milestone:** `Brain v2 Phase 4 — type-specific deep detail panels with workflow timeline view`
+
+---
+
+## PHASE 5 — The "Trace" feature (workflow animation)
+
+When a user clicks "Trace this workflow on the graph" in a workflow panel:
+
+1. The graph dims everything to 10% opacity except nodes involved in this workflow
+2. The relevant nodes are repositioned slightly to form a roughly linear flow (use a temporary additional force)
+3. Each step animates sequentially: at step 1, the trigger tool node glows; an animated particle travels along the edge to step 2's tool/person; that node glows; particle travels to step 3; etc.
+4. Total animation duration: ~6 seconds for a 6-step workflow (1s per step)
+5. After animation completes, all involved nodes remain highlighted with a soft persistent glow
+6. A small "Replay" button appears, plus "Exit trace" returns to normal view
+
+The particle effect: small bright dots (3px) traveling along the edge with a fading tail. Color matches the workflow type.
+
+This is the moment that sells Stackyard. When someone sees a real company workflow trace itself across their entire tech stack visually — that's the demo.
+
+**Commit milestone:** `Brain v2 Phase 5 — workflow trace animation`
+
+---
+
+## PHASE 6 — Polish
+
+- Add empty state when company has no data: "Your brain is just waking up. Add your first tool to begin."
+- Add a "Tour" button (top-right of brain) — runs a 4-step interactive tour: "These are your teams" → "These are your tools" → "Hover anything to focus" → "Click anything to dig in"
+- Performance: ensure smooth 60fps with 250+ nodes. Use canvas not DOM. Memoize heavy computations.
+- Keyboard navigation: arrow keys pan, +/- zoom, Esc closes panel, Cmd+F focuses search
+- Accessibility: every interactive element has aria-labels, panel content is screen-reader-friendly, respect `prefers-reduced-motion` (no idle drift, no particle animations)
+- Mobile: graph still renders but with simplified visuals (no edge animations, no particle effects); panel becomes a bottom sheet instead of side panel
+- Make sure the Brain page loads in under 2 seconds with seed data — preload all graph data in a single Drizzle query if possible
+
+**Commit milestone:** `Brain v2 Phase 6 — tour, perf, mobile, a11y polish`
+
+---
+
+## OPERATING NOTES
+
+- After every phase, commit and update `BRAIN_V2_LOG.md` with: what was built, key decisions, anything left as a TODO
+- After Phase 3, run the dev server and visually verify the graph renders correctly with the new seed before moving to Phase 4
+- After Phase 4, click every type of node and verify each panel works
+- After Phase 5, trace at least 2 different workflows end-to-end and verify the animation feels right
+- If a phase takes longer than expected, don't skip — finish it. Better to ship 4 deep phases than 6 shallow ones.
+
+---
+
+## THE FINAL DELIVERABLE
+
+When all phases done, write `BRAIN_V2_REVIEW.md` with:
+- Screenshots described for: zoomed-out cluster view, hover state focusing on a person, tool detail panel, workflow timeline, workflow trace mid-animation
+- Performance: number of nodes, number of edges, FPS during interaction
+- A 5-bullet "what to show off in a demo" guide
+- Known limitations and what's stubbed
+
+The Brain is now the showpiece of Stackyard. When you demo Stackyard, you open the Brain first.
+
+Build it like the demo is tomorrow.
