@@ -1149,7 +1149,17 @@ export default function Brain() {
     }
 
     // ── Nodes ──
-    nodes.forEach((node) => {
+    // Sort so dimmed nodes paint first (bottom), neighbors second, focused node last (top)
+    const sortedNodes = [...nodes].sort((a, b) => {
+      const rank = (n: GraphNode) => {
+        if (n.id === focusId) return 3;
+        if (neighborIds.has(n.id)) return 2;
+        return 1;
+      };
+      return rank(a) - rank(b);
+    });
+
+    sortedNodes.forEach((node) => {
       if (node.x == null || node.y == null) return;
       const cfg = NODE_CONFIG[node.type] ?? NODE_CONFIG.tool;
       const isHovered = node.id === hovered;
@@ -1166,7 +1176,7 @@ export default function Brain() {
         isDimmed = false;
       }
 
-      const alpha = isDimmed ? 0.1 : 1;
+      const alpha = isDimmed ? 0.08 : 1;
       const r = cfg.radius;
 
       ctx.save();
@@ -1195,18 +1205,27 @@ export default function Brain() {
         }
       }
 
-      ctx.shadowColor = isFocused ? cfg.color : "transparent";
-      ctx.shadowBlur = isFocused ? 16 : 0;
+      // Neighbor highlight ring — makes connected nodes pop even at small zoom
+      if (isNeighbor && !isFocused) {
+        ctx.beginPath();
+        ctx.arc(node.x!, node.y!, r + 4, 0, Math.PI * 2);
+        ctx.strokeStyle = cfg.color + "55";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = (isFocused || isNeighbor) ? cfg.color : "transparent";
+      ctx.shadowBlur = isFocused ? 16 : isNeighbor ? 10 : 0;
 
       ctx.beginPath();
       ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
-      ctx.fillStyle = isFocused ? cfg.color + "55" : cfg.bg;
+      ctx.fillStyle = isFocused ? cfg.color + "55" : isNeighbor ? cfg.color + "30" : cfg.bg;
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(node.x!, node.y!, r, 0, Math.PI * 2);
-      ctx.strokeStyle = isFocused ? cfg.color : cfg.color + "99";
-      ctx.lineWidth = isFocused ? 2.5 : 1.5;
+      ctx.strokeStyle = isFocused ? cfg.color : isNeighbor ? cfg.color : cfg.color + "99";
+      ctx.lineWidth = isFocused ? 2.5 : isNeighbor ? 2 : 1.5;
       ctx.stroke();
       ctx.shadowBlur = 0;
 
@@ -1214,15 +1233,15 @@ export default function Brain() {
       ctx.font = `bold ${Math.max(8, r * 0.6)}px Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = isFocused ? "#fff" : cfg.color;
-      ctx.globalAlpha = alpha * (isFocused ? 1 : 0.9);
+      ctx.fillStyle = isFocused ? "#fff" : isNeighbor ? "#fff" : cfg.color;
+      ctx.globalAlpha = alpha * (isFocused || isNeighbor ? 1 : 0.9);
       ctx.fillText(getInitials(node.label), node.x!, node.y!);
 
       // Label below node (fixed 11px in world-space so it scales with zoom)
-      ctx.font = `${isFocused ? "600 " : ""}11px Inter, sans-serif`;
+      ctx.font = `${isFocused || isNeighbor ? "600 " : ""}11px Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = isFocused ? "#E8ECF4" : "rgba(200,210,230,0.85)";
+      ctx.fillStyle = isFocused ? "#E8ECF4" : isNeighbor ? "#E8ECF4" : "rgba(200,210,230,0.85)";
       ctx.shadowColor = "rgba(0,0,0,0.9)";
       ctx.shadowBlur = 5;
       ctx.globalAlpha = alpha;
