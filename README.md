@@ -1,5 +1,7 @@
 # Stackyard
 
+**[Try the live demo](https://saahilkapoorr.github.io/demos/stackyard/)** (no login, made-up data, saved only in your browser)
+
 A prototype of a B2B software marketplace fused with a company knowledge graph. A team can find tools, see what it already uses, and understand how it all connects.
 
 ![Stackyard home](docs/screenshots/home.png)
