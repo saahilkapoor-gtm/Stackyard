@@ -1,0 +1,9 @@
+{
+  "name": "stackyard-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Optional desktop window for the built web app.",
+  "main": "main.cjs",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^45.8.3" }
+}
