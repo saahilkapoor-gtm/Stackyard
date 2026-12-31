@@ -33,7 +33,7 @@ export function Start() {
       <dl className="start-preview">
         {PREVIEW.map(([c, d]) => <div key={c}><dt>{c}</dt><dd>{d}</dd></div>)}
       </dl>
-      <p className="note">This is a prototype. It does not track anyone's computer: you import usage or generate sample data. Everything stays in this browser. The companies and products in the catalog are made up.</p>
+      <p className="note">This is a prototype. It does not track anyone's computer: you import usage or generate sample data. Your data stays in this browser, unless you ask the agent a question: then the question and summary numbers go to an AI model. The companies and products in the catalog are made up.</p>
     </main>
   )
 }

@@ -1,21 +1,67 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+// src/pages/Agent.tsx
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Blocks, PageHead, Section, VerdictTag } from '../components/ui'
+import { buildPayload, fallbackCommand, fetchAnswer, toQuestion, ungrounded, type AskPayload } from '../lib/ask'
 import { CATALOG } from '../lib/catalog'
 import { complete, entities, run, type Block } from '../lib/commands'
 import { go, useRoute } from '../lib/router'
 import { RULE_TEXT } from '../lib/rules'
 import { useStore } from '../lib/store'
 
-interface Entry { id: number; command: string; blocks: Block[] }
+type Ask =
+  | { status: 'pending' }
+  | { status: 'ai'; answer: string; usesQuestionFigure: boolean }
+  | { status: 'rule'; why: keyof typeof WHY; command: string }
+interface Entry { id: number; command: string; blocks: Block[]; ask?: Ask }
 
-// Kept outside the component so the transcript survives moving between pages.
-const session = { entries: [] as Entry[], history: [] as string[], next: 1 }
-export const clearSession = () => { session.entries = []; session.history = [] }
+const WHY = {
+  limit: 'AI limit reached, so this comes from the fixed rules.',
+  unavailable: 'The AI model is unavailable right now, so this comes from the fixed rules.',
+  figure: 'The AI answer had a figure that is not in your data, so it was discarded. This comes from the fixed rules.',
+}
+const QUESTIONS = ['What should we cut first, and why?', 'How much could we save in a year?', 'Which tool is earning its price?']
+
+// Kept outside the component so the transcript, and any answer still on its way, survives moving between pages.
+// Requests are not tied to mounting: strict mode unmounts once in development and would cancel them.
+const session = { entries: [] as Entry[], history: [] as string[], next: 1, requests: new Set<AbortController>() }
+const listeners = new Set<() => void>()
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+const getEntries = () => session.entries
+const setEntries = (entries: Entry[]) => { session.entries = entries; listeners.forEach((fn) => fn()) }
+const addEntry = (entry: Omit<Entry, 'id'>) => {
+  const id = session.next++
+  setEntries([...session.entries, { ...entry, id }].slice(-40))
+  return id
+}
+const clearEntries = () => {
+  session.requests.forEach((r) => r.abort())
+  session.requests.clear()
+  setEntries([])
+}
+export const clearSession = () => { session.history = []; clearEntries() }
+
+async function ask(line: string, payload: AskPayload, fallback: { command: string; blocks: Block[] }) {
+  const id = addEntry({ command: line, blocks: [], ask: { status: 'pending' } })
+  const request = new AbortController()
+  session.requests.add(request)
+  const result = await fetchAnswer(payload, request.signal)
+  session.requests.delete(request)
+  if (request.signal.aborted) return
+
+  let done: Pick<Entry, 'ask' | 'blocks'>
+  if (result.ok && !ungrounded(result.answer, payload).length) {
+    const usesQuestionFigure = ungrounded(result.answer, payload.data).length > 0
+    done = { ask: { status: 'ai', answer: result.answer, usesQuestionFigure }, blocks: [] }
+  } else {
+    done = { ask: { status: 'rule', why: result.ok ? 'figure' : result.why, command: fallback.command }, blocks: fallback.blocks }
+  }
+  setEntries(session.entries.map((e) => (e.id === id ? { ...e, ...done } : e)))
+}
 
 export function Agent() {
-  const { state, analysis, update } = useStore()
+  const { state, analysis, recs, update } = useStore()
   const route = useRoute()
-  const [entries, setEntries] = useState(session.entries)
+  const entries = useSyncExternalStore(subscribe, getEntries)
   const [value, setValue] = useState('')
   const [back, setBack] = useState(0)
   const [scoreTool, setScoreTool] = useState('')
@@ -26,22 +72,35 @@ export function Agent() {
   const execute = useCallback((command: string) => {
     const line = command.trim()
     if (!line) return
-    const result = run(line, { state, analysis })
     session.history = [...session.history.filter((h) => h !== line), line].slice(-50)
-    const { effect } = result
-    if (effect?.type === 'clear') session.entries = []
-    else session.entries = [...session.entries, { id: session.next++, command: line, blocks: result.blocks }].slice(-40)
-    setEntries(session.entries)
     setBack(0)
+
+    const question = toQuestion(line)
+    if (question === '') {
+      addEntry({ command: line, blocks: [{ kind: 'text', text: 'Type a question after ask, for example: ask what should we cut first?' }] })
+      return
+    }
+    if (question !== null) {
+      if (session.entries.some((e) => e.command === line && e.ask?.status === 'pending')) return
+      const rule = fallbackCommand(question)
+      void ask(line, buildPayload(question, state.org, analysis, recs), { command: rule, blocks: run(rule, { state, analysis }).blocks })
+      return
+    }
+
+    const { blocks, effect } = run(line, { state, analysis })
+    if (effect?.type === 'clear') clearEntries()
+    else addEntry({ command: line, blocks })
     if (effect?.type === 'add') update((s) => ({ ...s, shortlist: [...s.shortlist, effect.productId] }))
     if (effect?.type === 'remove') update((s) => ({ ...s, shortlist: s.shortlist.filter((x) => x !== effect.productId) }))
     if (effect?.type === 'go') go(effect.href)
-  }, [state, analysis, update])
+  }, [state, analysis, recs, update])
 
-  // "#/agent/run/<command>" comes from the command bar and from links on other pages.
+  // "#/agent/run/<command or question>" comes from the command bar and from links on other pages.
+  // The hash is replaced before running, so a second effect run (strict mode) finds nothing to do.
   useEffect(() => {
-    const [section, action, command] = route
+    const [section, action, ...rest] = route
     if (section !== 'agent') return
+    const command = rest.join('/') // A question may contain a slash.
     if (action === 'run' && command && location.hash.startsWith('#/agent/run/')) {
       history.replaceState(null, '', '#/agent')
       execute(command)
@@ -54,32 +113,40 @@ export function Agent() {
     }
   }, [route, execute])
 
-  // Show the newest result from its first line.
+  // Show the newest entry from its first line. An answer arriving later does not move the log.
+  const lastId = entries.at(-1)?.id
   useLayoutEffect(() => {
     const el = log.current
     const last = el?.lastElementChild as HTMLElement | null
     if (el && last) el.scrollTop = last.offsetTop - 16
-  }, [entries])
+  }, [lastId])
 
   const names = entities(state).map((e) => e.name)
   return (
     <>
-      <PageHead title="Agent">Ask with a command or a button. Answers come from fixed rules over your own data. No AI model is running.</PageHead>
+      <PageHead title="Agent">Ask a question or run a command. An AI model answers questions, and its figures are checked against your data. Commands use fixed rules only.</PageHead>
+      <div className="ask-bar">
+        <div className="row" role="group" aria-label="Suggested questions">
+          {QUESTIONS.map((q) => <button key={q} className="btn" onClick={() => execute(q)}>{q}</button>)}
+        </div>
+        <p className="note">When you ask a question, the question, tool names and summary numbers go to an AI model. Names of your people and your company are removed first. Everything else stays in this browser.</p>
+      </div>
       <div className="agent">
         <div className="terminal">
-          <div className="log" ref={log} role="log" aria-label="Command output" tabIndex={0}>
-            {entries.length === 0 && <p className="term-muted">Type help to see every command, or start with recommend.</p>}
+          <div className="log" ref={log} role="log" aria-label="Answers and command output" tabIndex={0}>
+            {entries.length === 0 && <p className="term-muted">Ask a question in your own words, or type help to see every command.</p>}
             {entries.map((e) => (
               <div key={e.id} className="entry">
                 <p className="prompt-line"><span aria-hidden="true">&gt; </span>{e.command}</p>
+                {e.ask && <AskStatus ask={e.ask} />}
                 <Blocks blocks={e.blocks} onCommand={execute} />
               </div>
             ))}
           </div>
           <form className="term-form" onSubmit={(e) => { e.preventDefault(); execute(value); setValue('') }}>
-            <label htmlFor="terminal-input"><span aria-hidden="true">&gt;</span><span className="sr">Command</span></label>
+            <label htmlFor="terminal-input"><span aria-hidden="true">&gt;</span><span className="sr">Question or command</span></label>
             <input
-              id="terminal-input" value={value} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="help"
+              id="terminal-input" value={value} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Ask a question or type help"
               onChange={(e) => { setValue(e.target.value); setBack(0) }}
               onKeyDown={(e) => {
                 const h = session.history
@@ -101,7 +168,7 @@ export function Agent() {
         </div>
 
         <div className="agent-side">
-          <h2>Or pick one</h2>
+          <h2>Or pick a command</h2>
           <div className="picks">
             {['recommend', 'score', 'usage', 'seats', 'shortlist', 'catalog', 'help', 'clear'].map((c) => <button key={c} className="btn" onClick={() => execute(c)}>{c}</button>)}
           </div>
@@ -124,6 +191,22 @@ export function Agent() {
       <Section id="rules" title="The rules behind recommendations" note="Checked in this order for every tool you pay for, then for the catalog.">
         <dl className="rules">{RULE_TEXT.map((r) => <div key={r.verdict}><dt><VerdictTag verdict={r.verdict} /></dt><dd>{r.text}</dd></div>)}</dl>
       </Section>
+    </>
+  )
+}
+
+function AskStatus({ ask }: { ask: Ask }) {
+  if (ask.status === 'pending') return <p className="term-muted">Asking the AI model...</p>
+  if (ask.status === 'rule') {
+    return <p className="ask-head"><span className="ask-source">Rule answer</span> <span>{WHY[ask.why]} Closest command: {ask.command}.</span></p>
+  }
+  return (
+    <>
+      <p className="ask-head">
+        <span className="ask-source ai">AI answer</span>{' '}
+        <span>figures checked against your data{ask.usesQuestionFigure && ', except any repeated from your question'}</span>
+      </p>
+      <p className="ask-answer">{ask.answer}</p>
     </>
   )
 }
