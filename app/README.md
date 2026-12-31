@@ -2,10 +2,15 @@
 
 A prototype for startup founders. It shows every AI product a company pays for, how much each person uses it, a daily score out of 100 for each product, and what to keep, cut or buy.
 
+## Ask and Savings plan
+
+- **Ask:** type a question on the Agent page. The app works out every figure first, removes people's names and the org name, and sends the question with those numbers to a small AI backend. An answer that states a dollar amount (or a number over 20) that is not in the data is thrown away, and the fixed-rule answer is shown instead. The same happens if the AI is unavailable or over its daily limit.
+- **Savings plan:** tick the cuts, trims and buys you would make, see the yearly savings, and copy the plan.
+
 What it does not do:
 
 - It does not track anyone's computer. Usage comes from a CSV you import, or from generated sample data that is labeled on every page.
-- It does not run an AI model. The agent answers with fixed rules, which are listed on the Agent page.
+- It does not let an AI model decide anything. Scores, verdicts and the savings plan come from fixed rules, listed on the Agent page.
 - It does not send or charge anything. Purchase requests are simulated and saved in the browser.
 
 All companies and products in it are made up.
