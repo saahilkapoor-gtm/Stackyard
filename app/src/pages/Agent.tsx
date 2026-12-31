@@ -129,7 +129,7 @@ export function Agent() {
         <div className="row" role="group" aria-label="Suggested questions">
           {QUESTIONS.map((q) => <button key={q} className="btn" onClick={() => execute(q)}>{q}</button>)}
         </div>
-        <p className="note">When you ask a question, the question, tool names and summary numbers go to an AI model. Names of your people and your company are removed first. Everything else stays in this browser.</p>
+        <p className="note">When you ask a question, the question, tool names and summary numbers go to an AI model. The app first swaps out the names it recognizes for your people and company, but nicknames or misspellings can slip through. Everything else stays in this browser.</p>
       </div>
       <div className="agent">
         <div className="terminal">
