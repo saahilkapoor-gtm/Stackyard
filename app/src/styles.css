@@ -407,3 +407,22 @@ dialog::backdrop { background: rgb(27 33 38 / 0.45); }
   .score-track span, .bar, .key { forced-color-adjust: none; }
   .btn[aria-pressed='true'], .nav a[aria-current], .node.picked { border: 2px solid Highlight; }
 }
+
+/* Ask */
+.ask-bar { display: grid; gap: 8px; margin-bottom: 20px; }
+.ask-head { color: var(--term-2); }
+.ask-source { display: inline-block; margin-right: 6px; padding: 0 7px; border: 1px solid var(--term-2); border-radius: 4px; color: #e9edf0; font-weight: 500; }
+.ask-source.ai { border-color: var(--term-accent); color: var(--term-accent); }
+.ask-answer { max-width: 64ch; font: 400 var(--t-body)/1.6 var(--sans); white-space: pre-line; }
+
+/* Savings plan */
+.plan-warning { max-width: 72ch; margin-top: 16px; padding: 10px 14px; background: var(--wash); border-left: 3px solid var(--line-strong); }
+.plan-list li { border-top: 1px solid var(--line); }
+.plan-list li:last-child { border-bottom: 1px solid var(--line); }
+.plan-list label { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px 0; cursor: pointer; }
+.plan-list label:hover { background: var(--wash); }
+.plan-name { overflow-wrap: anywhere; }
+.plan-name .tag { margin-right: 6px; }
+.plan-reason { grid-column: 2 / -1; max-width: 72ch; color: var(--ink-2); }
+.plan-copy { margin-top: 20px; }
+.plan-text { margin-top: 12px; font: 400 var(--t-small)/1.6 var(--mono); }

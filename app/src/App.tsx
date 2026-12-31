@@ -9,6 +9,7 @@ import { Catalog } from './pages/Catalog'
 import { Dashboard } from './pages/Dashboard'
 import { MapPage } from './pages/MapPage'
 import { NotFound } from './pages/NotFound'
+import { Plan } from './pages/Plan'
 import { ProductPage } from './pages/ProductPage'
 import { Setup } from './pages/Setup'
 import { Shortlist } from './pages/Shortlist'
@@ -34,6 +35,7 @@ export function App() {
       case 'buy': return product ? <Buy key={id} product={product} /> : <NotFound what="product" />
       case 'shortlist': return <Shortlist />
       case 'map': return <MapPage />
+      case 'plan': return <Plan />
       case 'usage': return <Usage />
       case 'setup': return <Setup step={id} />
       default: return <NotFound what="page" />
