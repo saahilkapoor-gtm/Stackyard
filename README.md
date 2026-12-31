@@ -6,7 +6,7 @@ A prototype that shows a startup which AI tools earn their price. The idea: see 
 
 ![Stackyard dashboard](docs/screenshots/home.png)
 
-> Where it stands today: it does not track anyone's computer. Usage comes from a CSV you import or from labeled sample data. The agent follows fixed rules (no AI model), purchases are simulated, and the catalog's companies and products are made up.
+> Where it stands today: it does not track anyone's computer. Usage comes from a CSV you import or from labeled sample data. Scores and recommendations follow fixed rules. You can ask the agent questions, which an AI model answers from those computed numbers. Purchases are simulated, and the catalog's companies and products are made up.
 
 | Team and tool map | Catalog |
 | --- | --- |
