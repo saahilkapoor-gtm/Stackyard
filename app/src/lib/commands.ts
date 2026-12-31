@@ -140,7 +140,7 @@ function recommendCommand({ state, analysis: a }: Context): Result {
   return say(
     { kind: 'table', head: ['Verdict', 'Product', 'Monthly', 'Why'], numeric: [2], rows: recs.map((r) => [r.verdict, r.name, r.monthly === 0 ? '$0' : `${r.monthly < 0 ? '-' : '+'}${money(Math.abs(r.monthly))}`, r.reason]) },
     text(`Cuts and trims would save ${money(Math.max(0, saving))} a month.`, true),
-    'These come from fixed rules over your data. No AI model is involved.',
+    'These come from fixed rules over your data, not from an AI model.',
     actions(
       ...buys.filter((r) => !state.shortlist.includes(r.productId!)).map((r) => ({ label: `Add ${r.name} to shortlist`, command: `add ${r.name} to shortlist` })),
       { label: 'Read the rules', href: '#/agent/rules' },
