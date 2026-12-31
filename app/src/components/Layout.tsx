@@ -6,6 +6,7 @@ import { Confirm } from './ui'
 
 const NAV = [
   { href: '#/', label: 'Dashboard', keys: ['', 'tool'] },
+  { href: '#/plan', label: 'Savings plan', keys: ['plan'] },
   { href: '#/agent', label: 'Agent', keys: ['agent'] },
   { href: '#/catalog', label: 'Catalog', keys: ['catalog', 'product', 'buy'] },
   { href: '#/shortlist', label: 'Shortlist', keys: ['shortlist'] },
