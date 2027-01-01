@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { toQuestion } from '../lib/ask'
+import { useAiAllowed } from '../lib/consent'
 import { go } from '../lib/router'
 import { emptyState } from '../lib/storage'
 import { useStore } from '../lib/store'
@@ -23,6 +25,7 @@ export function Layout({ section, children }: { section: string; children: React
   const [resetting, setResetting] = useState(false)
   const [command, setCommand] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  const ai = useAiAllowed(state)
   const main = useRef<HTMLElement>(null)
 
   useEffect(() => { setOpen(false) }, [children])
@@ -56,7 +59,7 @@ export function Layout({ section, children }: { section: string; children: React
             ))}
           </nav>
           <div className="side-foot">
-            <p>Saved only in this browser.</p>
+            <p>Saved in this browser. Asking the AI sends a summary out.</p>
             <button className="link" onClick={() => setResetting(true)}>Reset everything</button>
           </div>
         </div>
@@ -68,6 +71,9 @@ export function Layout({ section, children }: { section: string; children: React
             <input id="cmdbar" ref={input} value={command} onChange={(e) => setCommand(e.target.value)} placeholder="for example, seats" autoComplete="off" autoCapitalize="off" spellCheck={false} />
             <kbd>/</kbd>
           </form>
+        )}
+        {section !== 'agent' && section !== 'setup' && !!toQuestion(command) && (
+          <p className="cmdbar-note" role="status">{ai ? 'Enter sends this question to an AI model, with tool names and summary numbers.' : 'AI is off for your own data, so this will not be sent. You can turn it on on the Agent page.'}</p>
         )}
         {state.usageSource === 'sample' && (
           <p className="sample-bar"><b>Sample data.</b> These usage numbers are generated, not measured. <a href="#/usage">Import your own</a></p>
