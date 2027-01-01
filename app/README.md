@@ -4,7 +4,7 @@ A prototype for startup founders. It shows every AI product a company pays for, 
 
 ## Ask and Savings plan
 
-- **Ask:** type a question on the Agent page. The app works out every figure first, removes people's names and the org name, and sends the question with those numbers to a small AI backend. An answer that states a dollar amount (or a number over 20) that is not in the data is thrown away, and the fixed-rule answer is shown instead. The same happens if the AI is unavailable or over its daily limit.
+- **Ask:** type a question on the Agent page. With your own data this is off until you tick the opt-in box; the made-up sample company has it on. The app works out every figure first, removes people's names and the org name, and sends the question with those numbers to a small AI backend. An answer that states a dollar amount (or a number over 20) that is not in the data is thrown away, and the fixed-rule answer is shown instead. The same happens if the AI is unavailable or over its daily limit.
 - **Savings plan:** tick the cuts, trims and buys you would make, see the yearly savings, and copy the plan.
 
 What it does not do:
