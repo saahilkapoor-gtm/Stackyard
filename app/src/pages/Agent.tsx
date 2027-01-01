@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Blocks, PageHead, Section, VerdictTag } from '../components/ui'
 import { buildPayload, fallbackCommand, fetchAnswer, toQuestion, ungrounded, type AskPayload } from '../lib/ask'
 import { CATALOG } from '../lib/catalog'
+import { aiAllowed, isUntouchedSample, setAiAllowed, useAiAllowed } from '../lib/consent'
 import { complete, entities, run, type Block } from '../lib/commands'
 import { go, useRoute } from '../lib/router'
 import { RULE_TEXT } from '../lib/rules'
@@ -15,6 +16,7 @@ type Ask =
 interface Entry { id: number; command: string; blocks: Block[]; ask?: Ask }
 
 const WHY = {
+  off: 'The AI model is off for your own data, so nothing was sent. Tick the box above to turn it on. This comes from the fixed rules.',
   limit: 'AI limit reached, so this comes from the fixed rules.',
   unavailable: 'The AI model is unavailable right now, so this comes from the fixed rules.',
   figure: 'The AI answer had a figure that is not in your data, so it was discarded. This comes from the fixed rules.',
@@ -38,7 +40,7 @@ const clearEntries = () => {
   session.requests.clear()
   setEntries([])
 }
-export const clearSession = () => { session.history = []; clearEntries() }
+export const clearSession = () => { session.history = []; setAiAllowed(false); clearEntries() }
 
 async function ask(line: string, payload: AskPayload, fallback: { command: string; blocks: Block[] }) {
   const id = addEntry({ command: line, blocks: [], ask: { status: 'pending' } })
@@ -83,6 +85,10 @@ export function Agent() {
     if (question !== null) {
       if (session.entries.some((e) => e.command === line && e.ask?.status === 'pending')) return
       const rule = fallbackCommand(question)
+      if (!aiAllowed(state)) {
+        addEntry({ command: line, ask: { status: 'rule', why: 'off', command: rule }, blocks: run(rule, { state, analysis }).blocks })
+        return
+      }
       void ask(line, buildPayload(question, state.org, analysis, recs), { command: rule, blocks: run(rule, { state, analysis }).blocks })
       return
     }
@@ -122,6 +128,8 @@ export function Agent() {
   }, [lastId])
 
   const names = entities(state).map((e) => e.name)
+  const ai = useAiAllowed(state)
+  const sample = isUntouchedSample(state)
   return (
     <>
       <PageHead title="Agent">Ask a question or run a command. An AI model answers questions, and its figures are checked against your data. Commands use fixed rules only.</PageHead>
@@ -129,7 +137,13 @@ export function Agent() {
         <div className="row" role="group" aria-label="Suggested questions">
           {QUESTIONS.map((q) => <button key={q} className="btn" onClick={() => execute(q)}>{q}</button>)}
         </div>
-        <p className="note">When you ask a question, the question, tool names and summary numbers go to an AI model. The app first swaps out the names it recognizes for your people and company, but nicknames or misspellings can slip through. Everything else stays in this browser.</p>
+        <p className="note">Asking a question sends it to an AI model hosted on Cloudflare, with your tool names, categories, prices, seats, scores, usage totals and head counts. Names of your people and company are swapped out where the app recognizes them, but nicknames or misspellings can slip through. Per-person usage is not sent. Commands run in this browser.</p>
+        {!sample && (
+          <label className="consent">
+            <input type="checkbox" checked={ai} onChange={(e) => setAiAllowed(e.target.checked)} />
+            Send my questions and that summary of my data to the AI model
+          </label>
+        )}
       </div>
       <div className="agent">
         <div className="terminal">
@@ -165,6 +179,7 @@ export function Agent() {
             />
             <button>Run</button>
           </form>
+          <p className="term-send">{ai ? `A question you run is sent to the AI model with ${sample ? 'the sample' : 'your'} summary.` : 'AI is off for your data: nothing you type here is sent.'}</p>
         </div>
 
         <div className="agent-side">
