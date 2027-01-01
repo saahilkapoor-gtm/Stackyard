@@ -426,3 +426,10 @@ dialog::backdrop { background: rgb(27 33 38 / 0.45); }
 .plan-reason { grid-column: 2 / -1; max-width: 72ch; color: var(--ink-2); }
 .plan-copy { margin-top: 20px; }
 .plan-text { margin-top: 12px; font: 400 var(--t-small)/1.6 var(--mono); }
+
+/* What leaves the browser */
+.consent { display: flex; align-items: flex-start; gap: 8px; font-size: var(--t-small); }
+.consent input { margin-top: 3px; }
+.terminal .term-send { padding: 6px 20px 10px; border-top: 1px solid var(--term-line); color: var(--term-2); font-family: var(--sans); font-size: var(--t-small); }
+.cmdbar-note { padding: 8px 40px; border-bottom: 1px solid var(--line); font-size: var(--t-small); color: var(--ink-2); }
+@media (max-width: 760px) { .cmdbar-note { padding-inline: 16px; } .terminal .term-send { padding-inline: 16px; } }
