@@ -1,6 +1,6 @@
 # Stackyard
 
-**[Try the live demo](https://saahilkapoor-gtm.github.io/demos/stackyard/)** (no login, saved only in your browser)
+**[Try the live demo](https://saahilkapoor-gtm.github.io/demos/stackyard/)** (no login, data saved in your browser; asking the AI sends a summary to a model)
 
 A prototype that shows a startup which AI tools earn their price. The idea: see how much everyone uses each AI product, score each one out of 100 every day, and buy what is missing from a terminal instead of a sales call.
 
